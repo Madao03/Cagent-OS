@@ -6,13 +6,13 @@
 
 ## 策略维护人第一次接手
 
-1. 在 GitHub 确认双方约定的集成分支与提交。以下以 `release/v2.1` 已发布为例。发布前可用相同分支的本地 Git 仓库路径替代地址。不要从历史主站的默认分支猜测当前版本。
+1. 选择 `sit`，从这个版本创建自己的功能分支。提交 PR 前检查目标仓库是 `Madao03/Cagent-OS`、base 是 `sit`。默认分支 `main` 为历史主站。
 2. 需要 Git、macOS 或 Linux、Python 3.11 或 uv。Windows 请使用 Linux 环境。首次安装需公共依赖源或缓存。浏览器测试另需 Node 22 或 24、npm 和 Google Chrome。执行前确认 Git 的签名身份属于本人。
 3. 读 [AGENTS.md](../../AGENTS.md) 和 [STR-001](STR-001.md)，在自己的电脑运行下列命令。不需要模型、交易所、券商或另一位成员的密钥。
 
 ```sh
-git clone --branch release/v2.1 https://github.com/Madao03/Cagent-OS.git
-cd Cagent-OS
+git clone --branch sit https://github.com/Madao03/Cagent-OS.git cagent-v21
+cd cagent-v21
 git log -1 --oneline
 git switch -c feature/str-001
 sh dev/setup.sh
@@ -25,6 +25,19 @@ sh dev/setup.sh
 
 **演练结果**　固定 70 个交易日，用末 40 日作对照。等待期 10 日与 3 日的模拟买入次数分别是 2 和 1，买卖合计分别是 4 和 2。到期、重新锁定、触发和模拟成交要分开解释。
 
+## 已有克隆
+
+若已经克隆过 `release/v2.1`，先检查工作区是否干净，确认 `origin` 指向本仓库。未提交的改动先妥善保留，避免覆盖或丢失。以下命令适用于尚未创建该任务分支的克隆，也适用于当初只下载一个分支的克隆。
+
+```sh
+git status -sb
+git fetch origin refs/heads/sit:refs/remotes/origin/sit
+git switch --no-track -c feature/str-001 origin/sit
+git log -1 --oneline
+```
+
+已有 v2.1 任务分支就在原分支继续。工作区干净后执行上述 fetch，确认 `git merge-base HEAD origin/sit` 有输出，再执行 `git merge origin/sit`。若无共同祖先，停止合并，用新的目录按首次接手步骤克隆，保留原目录供核对。只体验界面可从干净克隆的 `sit` 直接启动。
+
 ## 数据库与启动
 
 | 命令，均以 `.venv/bin/python -IB scripts/dev.py` 开头 | 行为 |
@@ -33,7 +46,7 @@ sh dev/setup.sh
 | `init` | 按本机配置初始化独立持久目录，已有数据和配置不覆盖。默认路径为 `temp/dev-developer` |
 | `serve --persist` | 只使用该开发目录。重启后用测试用户名和 PIN 登录。可加 `--no-browser` |
 | `list`、`check` | 查看分区；检查清单、测试入口和 P2b 直接导入 |
-| `impact --base origin/release/v2.1` | 按本地 Git 基准和工作区改动列出直接影响。也可以接一个或多个相对路径 |
+| `impact --base origin/sit` | 按本地 Git 基准和工作区改动列出直接影响。也可以接一个或多个相对路径 |
 | `test strategy --cross` | 同时运行策略和登记的跨模块回归。`test all` 合并八分区测试并去重 |
 | `contract` | 与[受版本控制的 OpenAPI](openapi.json)核对。加 `--base` 比较旧提交的接口，报告字段差异，包括兼容性扩展 |
 
@@ -61,7 +74,7 @@ npm ci --prefix dev --ignore-scripts --no-audit --no-fund
 
 ## Pull 后的安全更新
 
-1. 在干净集成分支执行 `git pull --ff-only`。先看 [Changelog](../../CHANGELOG.md) 与 PR 的数据兼容说明，保留原提交号。功能分支按[协作规范](../../CONTRIBUTING.md)同步。
+1. 在已跟踪 `origin/sit` 的干净 `sit` 分支执行 `git pull --ff-only origin sit`。先看 [Changelog](../../CHANGELOG.md) 与 PR 的数据兼容说明，保留原提交号。功能分支按[协作规范](../../CONTRIBUTING.md)同步。
 2. Python 依赖变化时使用 `sh dev/setup.sh --update`。它只更新同一次克隆创建并登记的 .venv，不清空其他环境。新旧版本差异大时优先新建干净克隆。Node 锁变化时重新执行 npm ci。
 3. 对照配置模板手动合并新增字段。`init` 只补缺失文件，不覆盖已初始化的私有配置或行情目录。目录来源的实际授权、采集和再分发需单独核实。不要把批量目录提交到 Git。
 4. 数据结构变化前，先停自己的持久实例。用下方命令备份到新路径，在另一个新路径恢复，验证版本、模块迁移及隔离。保留原目录以便原版本回退。恢复的成员默认停用，按需在本机重新启用。托管环境使用[独立运维流程](OPERATIONS.md)。
@@ -85,4 +98,4 @@ scripts/try_dual.command --root "$PWD/temp/dev-restore-check" --restore "$PWD/te
 
 ## AI 接入提示词
 
-> 先读本仓库 AGENTS.md 和 docs/coengineering/README.md，然后只按 STR-001 任务卡在独立功能分支工作。复现 70 日合成样例和末 40 日中等待 10 日与 3 日的变化，逐项核对 AMD、NVDA、MU 的锁定日、触发与模拟成交。增加一条有业务意义的回归测试。运行模块、接口和隔离检查，按 PR 模板提供可复现的本地提交、结果、未测项及需要澄清的问题。不改业务规则，不接触真实数据、凭据和外部模型，不推送、部署或发邀请。
+> 请在 Madao03/Cagent-OS 的 v2.1 工作区先读 AGENTS.md、docs/coengineering/README.md 和 STR-001。确认当前分支和未提交改动。以最新 origin/sit 为基线，在 feature/str-001 独立工作。复现 70 日合成输入，对照末 40 日等待 10 日和 3 日的差异，解释 AMD、NVDA、MU 的锁定、到期、重锁和模拟成交。新增一条能捕获错误的回归测试，运行 check、contract 和 test strategy。按 PR 模板报告提交、证据和待核对的策略假设，PR 目标为 sit。只做本地提交，不改变默认规则，不接触私人数据、凭据或真实账户，不调用外部模型、不推送、不部署、不邀请。

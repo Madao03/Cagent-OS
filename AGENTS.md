@@ -2,6 +2,12 @@
 
 从仓库内容恢复上下文。无需历史聊天、私人笔记或任何成员的本机路径。当前交付双人投研工作台。面向用户和协作者优先使用中文，保留代码和协议的原名。
 
+## 分支与授权
+
+v2.1 的集成分支是 `sit`。先检查 `git status -sb` 和 `git branch --show-current`。新任务从最新 `origin/sit` 创建独立任务分支。已有工作先保留并核对基线，不要直接切换有未保存改动的工作区。评审时核对 PR 的 base 是 `sit`，并记录实际验收的提交号。
+
+`release/v2.1` 保留初始快照。默认分支 `main` 属于旧主站，历史独立，当前不向它提 PR。禁止直接推送共享分支、强制合并无关历史或随合并自动部署。分支保护是否启用以仓库实际设置为准。
+
 ## 阅读顺序
 
 1. [中文首页](README.zh-CN.md)和[开发入口](docs/coengineering/README.md)。确认当前分支、基线提交和用户指定的任务号，先看 `git status --short`。
@@ -19,7 +25,7 @@
 
 ## 开发和交接
 
-- 首次安装 `sh dev/setup.sh`。运行 `.venv/bin/python -IB scripts/dev.py doctor`，用 `impact` 识别变更范围。不要复用另一位开发者的配置或环境。
+- 首次安装 `sh dev/setup.sh`。运行 `.venv/bin/python -IB scripts/dev.py doctor`，用 `.venv/bin/python -IB scripts/dev.py impact --base origin/sit` 识别变更范围。不要复用另一位开发者的配置或环境。
 - 运行 `check`、`contract` 和对应分区 `test`。跨模块加 `--cross`，页面加 `--ui`。身份、写入、共享状态或迁移另跑全量离线和恢复测试。按[测试说明](docs/coengineering/README.md)记录未测边界，不放宽断言。
 - 使用 GitHub Issue、独立分支、PR、另一人 Review 和 Merge。回报基线、需求、变更、复现命令、证据、未测项和回滚。未经确认不代替人签字。
 - 使用 Codex 与 DSH 协同模式时，先核对[总开发文档](docs/handoff/shared/DEVELOPMENT.md)和[共享路线图](docs/handoff/shared/ROADMAP.md)，再按已授权范围给阶段目标、任务单和必要源码。Codex 负责拆解、独立验收与集成，DSH 负责候选代码和 Markdown 回报。Goal 00 的授权仅限当时的自选联想试点。付费调用只走 Harness 托管登录，认证失败停止，禁止使用项目 API Key。开发本项目本身无需调用模型。

@@ -13,11 +13,11 @@
 
 ## 首次启动
 
-需要 Git、macOS 或 Linux，以及 uv 或 Python 3.11。以下以维护者完成发布后的 release/v2.1 为例。核对 README 和提交号再安装。
+使用 Git、macOS 或 Linux，以及 uv 或 Python 3.11。**从 `sit` 开发，向 `sit` 提 PR。** GitHub 默认分支 `main` 仍是旧主站，`release/v2.1` 保留初始快照。已有克隆请看[切换说明](docs/coengineering/README.md#已有克隆)。
 
 ```sh
-git clone --branch release/v2.1 https://github.com/Madao03/Cagent-OS.git
-cd Cagent-OS
+git clone --branch sit https://github.com/Madao03/Cagent-OS.git cagent-v21
+cd cagent-v21
 git switch -c feature/str-001
 sh dev/setup.sh
 .venv/bin/python -IB scripts/dev.py demo --wait-days 3

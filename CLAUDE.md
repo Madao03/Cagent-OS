@@ -4,4 +4,4 @@
 
 ## 开发注意事项
 
-按 [CONTRIBUTING](CONTRIBUTING.md) 分支与评审。不要使用另一位成员的配置或数据。
+按 [CONTRIBUTING](CONTRIBUTING.md) 从 `sit` 开任务分支，PR 目标选择 `sit`。当前不向旧主站 `main` 合并。不要使用另一位成员的配置或数据。

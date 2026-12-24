@@ -6,11 +6,11 @@ The two-member workbench connects a daily review, company and industry research,
 
 ## First run
 
-Use Git, macOS or Linux, and Python 3.11 or uv. Start from the branch agreed in the PR. The example assumes that release/v2.1 has been published. The following commands run in a fresh checkout.
+Use Git, macOS or Linux, and Python 3.11 or uv. Clone **`sit`** for v2.1 development. Create a task branch from it and select **`sit` as the PR base**. GitHub still defaults to the legacy `main` branch. The initial `release/v2.1` snapshot stays fixed.
 
 ```sh
-git clone --branch release/v2.1 https://github.com/Madao03/Cagent-OS.git
-cd Cagent-OS
+git clone --branch sit https://github.com/Madao03/Cagent-OS.git cagent-v21
+cd cagent-v21
 git switch -c feature/str-001
 sh dev/setup.sh
 .venv/bin/python -IB scripts/dev.py demo --wait-days 3
@@ -31,4 +31,4 @@ Check that the checkout contains this v2.1 README before installing. First insta
 
 [Product requirements](docs/coengineering/PRD.md) · [Architecture](docs/coengineering/ARCHITECTURE.md) · [Technical spec](docs/coengineering/SPEC.md) · [API](docs/coengineering/API.md) · [Module registry](dev/modules.toml) · [First task](docs/coengineering/STR-001.md) · [Roadmap](docs/coengineering/ROADMAP.md) · [Changelog](CHANGELOG.md) · [Preflight](docs/coengineering/OPERATIONS.md) · [License](LICENSE)
 
-The GitHub repository is the collaboration point after publication. Local readiness does not establish a hosted deployment. Two computers running their own instances do not share a database.
+The `sit` branch is for code integration. It does not start a hosted service or share local databases. For existing clones, see the [switching instructions](docs/coengineering/README.md#已有克隆).
