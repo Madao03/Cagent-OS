@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>CagentOS · 个人投研工作台</title>
+<link rel="icon" href="/workbench/assets/mark.svg">
+<link rel="stylesheet" href="/workbench/paper/theme.css">
+<script src="/workbench/paper/theme.js"></script>
+<link rel="stylesheet" href="/workbench/assets/app.css">
+<link rel="stylesheet" href="/workbench/assets/chart.css">
+<link rel="stylesheet" href="/workbench/assets/market.css">
+<script src="/workbench/assets/chart.js" defer></script>
+<link rel="stylesheet" href="/workbench/assets/notebook.css">
+<link rel="stylesheet" href="/workbench/assets/paper-ledger.css">
+<script src="/workbench/assets/market.js" defer></script>
+<script src="/workbench/assets/paper-ledger.js" defer></script>
+<script src="/workbench/assets/notebook.js" defer></script>
+<link rel="stylesheet" href="/workbench/assets/workspace.css">
+<link rel="stylesheet" href="/workbench/assets/market-status.css">
+<script src="/workbench/assets/market-status.js" defer></script>
+<script src="/workbench/assets/workspace.js" defer></script>
+<script src="/workbench/assets/app.js" defer></script>
+</head>
+<body>
+<div id="start" class="center"><img src="/workbench/assets/mark.svg" alt=""><strong>正在打开研究工作区…</strong></div>
+<div id="app" hidden>
+<aside id="sidebar"></aside>
+<div class="surface">
+<header>
+  <div id="top"></div>
+  <button type="button" class="paper-toggle" data-paper-toggle aria-label="切换明暗"></button>
+</header>
+<main id="main">
+  <div id="view-heading"></div>
+  <div id="workspace"></div>
+  <div class="layout" id="desk-layout">
+    <div id="desk-list"></div>
+    <div class="detail-area">
+      <div id="detail-head"></div>
+      <!-- Keep this node mounted across list refreshes and personal decisions. -->
+      <section id="market-chart" hidden aria-labelledby="chart-title">
+        <div class="chart-tools">
+          <h2 id="chart-title">行情看板</h2>
+          <select id="chart-symbol" aria-label="切换图表标的"></select>
+          <a id="chart-external" target="_blank" rel="noopener noreferrer nofollow" hidden>在 TradingView 打开 ↗</a>
+          <button type="button" id="chart-toggle" aria-expanded="true" aria-controls="chart-stage chart-resolve">收起</button>
+        </div>
+        <div id="chart-notice" class="chart-notice"></div>
+        <form id="chart-resolve" hidden>
+          <label for="chart-code">TradingView 代码</label>
+          <div class="chart-field">
+            <input id="chart-code" placeholder="例如 NASDAQ:MU" maxlength="32" autocomplete="off" required>
+            <button class="btn primary">显示图表</button>
+          </div>
+          <p>支持 NASDAQ、NYSE、AMEX 美股及 Coinbase、Kraken、Bitstamp 的 BTCUSD、ETHUSD 现货。这里只改变参照图。</p>
+          <p role="alert" id="chart-error"></p>
+        </form>
+        <div id="chart-stage" hidden>
+          <div id="chart-message" role="status"></div>
+        </div>
+        <div class="chart-foot" hidden>
+          <a href="https://www.tradingview.com/?utm_medium=widget_new&amp;utm_campaign=advanced-chart"
+             rel="noopener noreferrer nofollow" target="_blank">在 TradingView 跟踪所有市场</a>
+          <div class="chart-recovery"><span>图表未显示？</span><button type="button" id="chart-retry" class="link">重新加载</button></div>
+        </div>
+      </section>
+      <section id="research-book" aria-label="资料与判断" hidden></section>
+      <div id="detail-body"></div>
+    </div>
+  </div>
+  <div id="record-list"></div>
+  <section id="market-review" aria-label="指标核验" hidden></section>
+</main>
+<footer>研究记录仅供本人复核　·　不会发出交易指令</footer>
+</div>
+</div>
+<dialog id="dialog"></dialog>
+<div class="toast" role="status" hidden></div>
+</body>
+</html>

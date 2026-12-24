@@ -1,0 +1,3 @@
+# Local settings, no API keys. Only used by scripts/dev.py serve --persist.
+profile = "developer"
+open_browser = true

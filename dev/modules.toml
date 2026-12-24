@@ -1,0 +1,90 @@
+# v2.1 开发分区。文件可由多个分区共同维护。目录均相对仓库根目录。
+# 路径前缀 r、http、ui 分别指 research、interfaces/http 和其 static。
+[platform]
+flow = "服务装配、空库恢复、健康探针"
+interface = "/health/ready"
+access = "只负责初始化、版本校验和恢复，禁止代用户写入业务结果"
+downstream = ["identity", "daily", "research", "strategy", "portfolio", "web", "instruments"]
+cross = ["identity", "research"]
+title = "装配、存储、恢复与主站兼容"
+paths = ["http/research_responses.py","r/__*.py","deploy/dual/*","scripts/test_dev_tools.py","r/dual.py","r/dual_backup.py","r/dual_health.py","r/store.py","r/desk_store.py","r/contracts.py","r/desk_demo.py","r/g1_demo.py","http/app.py","scripts/try_dual.command","scripts/test_phase1_offline.py","scripts/dev.py","dev/*","pyproject.toml"]
+tests = ["test_research_responses.py","test_g4d_restore.py","test_merge_runtime.py","test_phase1_restart.py","test_research_store.py"]
+browser = ["test_merge_login.cjs"]
+
+[identity]
+flow = "一次性邀请码、会话到成员身份"
+interface = "/api/v1/auth/me"
+access = "只写成员库和会话，不进入他人的业务库"
+downstream = ["daily", "research", "strategy", "portfolio", "web"]
+cross = ["platform", "web"]
+title = "成员、会话与隔离"
+paths = ["r/dual_members.py","http/auth_context.py","http/routes_members.py","src/cagent_os/auth/*","ui/workbench/members.*"]
+tests = ["test_g4d_members.py","test_g4d_isolation.py","test_g4d_workers.py"]
+browser = ["test_g4d_ui.cjs","test_merge_login.cjs"]
+
+[instruments]
+flow = "来源与完整标识到目录、可计算行情、观察图表"
+interface = "/api/v2/research/desk/actions"
+access = "目录构建器写公共快照，个人自选按 owner 写，图表只读"
+downstream = ["strategy", "daily", "research", "portfolio", "web"]
+cross = ["strategy", "portfolio", "web"]
+title = "目录、结构化行情和图表"
+paths = ["http/research_responses.py","ui/workbench/app.js","ui/goal01/study.js","r/workbench.py","http/routes_research.py","http/routes_goal01.py","ui/goal01/desk.js","r/g1_market.py","r/g1_feed.py","r/g1_hourly.py","r/g1_reference.py","r/g1_universe.py","r/market_*.py","http/routes_market.py","ui/workbench/chart.*","ui/workbench/market*","scripts/update_watch_directory.py","scripts/dev_samples.py"]
+tests = ["test_g1_market.py","test_g1_hourly.py","test_g1_universe.py","test_g1_reference.py","test_market*.py"]
+tools = ["test_watch_directory.py","test_watch_pairs.py","test_watch_products.py"]
+browser = ["test_ticker_pilot.cjs","test_watch_charts.cjs","test_market_status.cjs"]
+
+[daily]
+flow = "已授权的持仓、日历、消息及信号到个人待办"
+interface = "/api/v2/research/daily"
+access = "读本人快照，写日报、待办、来源核对状态，不登记交易"
+downstream = ["research", "portfolio", "web"]
+cross = ["identity", "strategy", "portfolio"]
+title = "今日、持仓日报、来源与待办"
+paths = ["http/research_responses.py","r/g2_desk.py","http/routes_goal02.py","ui/goal01/intelligence.js","r/active_brief.py","r/brief_*.py","r/daily.py","r/g1_agenda.py","r/g1_calendar*.py","r/g2_daily_feed.py","r/g2_analysis.py","r/g2_news*.py","r/g2_local_model.py","r/public_feed.py","http/routes_daily.py","http/routes_brief.py","ui/brief/*","ui/goal01/morning*"]
+tests = ["test_daily_workspace.py","test_brief*.py","test_g2_daily_feed.py","test_g2_continuity.py","test_g2_news.py","test_g1_calendar.py","test_today_boundary.py"]
+browser = ["test_daily_v03.cjs","test_active_brief.cjs"]
+
+[research]
+flow = "材料和标的到证据、课题与私人判断版本"
+interface = "/api/v2/research/g3/memory"
+access = "当前身份写研究资料与判断，不直接改持仓"
+downstream = ["daily", "portfolio", "strategy", "web"]
+cross = ["identity", "daily", "portfolio"]
+title = "研究对象、证据和判断"
+paths = ["http/research_responses.py","r/g3_*.py","r/service.py","r/workbench.py","r/notebook*.py","r/inbox_source.py","r/verify.py","http/routes_research.py","http/routes_notebook.py","http/routes_lookup.py","http/routes_goal03.py","ui/workbench/notebook.*","ui/workbench/workspace.*","ui/goal01/study.*","ui/goal01/industry.*","ui/goal01/income.js","ui/goal01/research.*"]
+tests = ["test_research_responses.py","test_g3*.py","test_research_e2e.py","test_notebook*.py","test_manual_research.py"]
+browser = ["test_g3_navigation.cjs","test_g3_memory.cjs","test_g3_industry.cjs"]
+
+[strategy]
+flow = "冻结成分与行情到候选、试验、信号"
+interface = "/api/v2/research/g2/lesson"
+access = "信号与试验只写本人空间，显式采纳才改变日常规则"
+downstream = ["daily", "research", "portfolio", "web"]
+cross = ["identity", "daily", "portfolio"]
+title = "P2b、信号、试跑与对照"
+paths = ["http/research_responses.py","r/g2_strategy*.py","r/g2_desk.py","r/g4c_*.py","r/strategy_*.py","http/routes_strategy_lesson.py","http/routes_goal02.py","ui/goal01/intelligence.*","ui/goal01/validation.*"]
+tests = ["test_research_responses.py","test_g2_strategy*.py","test_merge_lesson.py","test_merge_triggers.py","test_g4d_isolation.py","test_g4c*.py","test_merge_evidence.py","test_merge_rolling.py"]
+browser = ["test_merge_lesson.cjs","test_g4c_ui.cjs"]
+
+[portfolio]
+flow = "本人计划和模拟回报到批次、条件及复盘"
+interface = "/api/v2/research/g1/plan"
+access = "拥有个人计划和执行账本，模拟回报不改自报持仓"
+downstream = ["daily", "research", "strategy", "web"]
+cross = ["identity", "daily", "research"]
+title = "持仓、计划、执行和复盘"
+paths = ["http/research_responses.py","http/routes_goal01.py","ui/goal01/desk.js","r/g1_plans.py","r/g1_portfolio.py","r/portfolio.py","r/g4_*.py","r/g4b_*.py","r/paper_ledger.py","http/routes_goal04*.py","http/routes_paper.py","http/routes_portfolio.py","ui/goal01/decisions.*","ui/goal01/execution*","ui/goal01/g4_scenarios.js","ui/workbench/paper-ledger.*"]
+tests = ["test_g1_plan*.py","test_g1_portfolio.py","test_g4_*.py","test_g4b_*.py","test_portfolio.py","test_paper_ledger.py"]
+browser = ["test_g1_portfolio.cjs","test_g4_decisions.cjs","test_g4b_ui.cjs"]
+
+[web]
+flow = "授权快照及表单到页面和请求"
+interface = "/workbench"
+access = "无数据库访问，换人清空内存，外部图表只读"
+downstream = ["identity", "daily", "research", "strategy", "portfolio", "instruments"]
+cross = ["identity", "instruments", "research", "strategy"]
+title = "工作台外壳、导航与跨模块集成"
+paths = ["ui/workbench/index.html","ui/workbench/app.*","ui/workbench/mark.svg","ui/goal01/desk.*","ui/paper/*","http/routes_goal01.py","http/routes_research.py","http/routes_daily.py"]
+tests = ["test_g1_routes.py","test_g1_combined.py","test_daily_workspace.py","test_g4d_isolation.py"]
+browser = ["test_merge_login.cjs","test_g3_navigation.cjs","test_g2_watch.cjs","test_watch_charts.cjs"]

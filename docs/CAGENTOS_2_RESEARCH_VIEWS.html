@@ -1,0 +1,687 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>CagentOS · 研究视图评审</title>
+<link rel="stylesheet" href="../src/cagent_os/interfaces/http/static/paper/theme.css">
+<link rel="stylesheet" href="../src/cagent_os/interfaces/http/static/workbench/chart.css">
+<script src="../src/cagent_os/interfaces/http/static/paper/theme.js"></script>
+<style>
+:root{--flow:#396685;--space:clamp(14px,2.3vw,28px);--mono:var(--font-mono)}
+:root[data-paper-theme=dark]{--flow:#91c2e0}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.65 var(--font-display);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+main{margin:auto;max-width:1320px;padding:0 var(--space) 45px}
+h1,h2,h3,p,figure,dl,dd{margin:0}h1,h2,h3{line-height:1.35;letter-spacing:-.024em}
+h1{font-size:clamp(26px,3vw,38px);margin:5px 0}h2{font-size:21px}h3{font-size:16px}b,strong{font-weight:600}
+button,select,input{font:inherit;color:inherit}button,select,summary{cursor:pointer}
+button{border:0;background:none;padding:0}
+a{color:var(--ink);text-underline-offset:4px}a:hover,summary:hover,button:hover{color:var(--flag)}
+p{color:var(--ink-2)}p+p{margin-top:8px}
+small,.meta,.kicker,footer,.id,.caption,.legend,figcaption,code{font:12px/1.65 var(--mono);color:var(--ink-2)}
+body small{display:block}
+select,input{background:var(--paper-raised);padding:6px 8px;border:1px solid var(--rule);border-radius:2px;min-width:0}
+:focus-visible{outline:2px solid var(--flag);outline-offset:3px}
+header,nav,.row,.switch,.links,footer,.legend,.chain{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px}
+header,.row,footer{justify-content:space-between}
+header{padding:15px 0;border-bottom:1px solid var(--rule);font-size:13px}
+.brand{font-weight:700;font-size:19px;letter-spacing:-.035em}
+.brand span{vertical-align:middle;margin-left:10px;letter-spacing:.04em}
+nav,.switch{gap:0;border:1px solid var(--rule);border-radius:2px;background:var(--paper-raised)}
+nav a,.switch a{display:inline-block;text-align:center;padding:7px 17px;line-height:1.55;font-size:13px;text-decoration:none}
+nav a+a,.switch a+a{border-left:1px solid var(--rule)}
+[aria-current=page],a[aria-current=page]:hover,.solid,.solid:hover{background:var(--ink);color:var(--paper-raised)}
+.solid{padding:8px 14px;font-size:13px;border-radius:2px;text-decoration:none;display:inline-block}
+.solid:hover{background:var(--flag)}
+.links{gap:7px 14px;font-size:13px}
+.kicker{letter-spacing:.07em;color:var(--flag);font-weight:600}
+.heading{margin:25px 0 19px;align-items:flex-end}
+.heading p,.block p{font-size:14px}
+.ticker{font:500 .56em var(--mono);color:var(--ink-2);letter-spacing:0}
+.section-nav{border-bottom:1px solid var(--rule);padding-bottom:10px;gap:6px 20px;display:flex;flex-wrap:wrap}
+.section-nav a{font-size:13px;color:var(--ink-2);text-decoration:none}
+.section-nav a:hover{color:var(--flag)}
+.overview{display:grid;grid-template-columns:minmax(318px,.93fr) minmax(0,1.78fr);gap:var(--space);margin:20px 0 25px}
+.overview>*,.split>*,.canvas>*{min-width:0}
+#market-chart{margin:0;align-self:start}
+#chart-stage{height:clamp(300px,38vh,450px)}
+#chart-title{margin-right:auto}
+#chart-retry{font-size:12px;text-decoration:underline;text-underline-offset:3px}
+.summary-top{display:flex;flex-direction:column;gap:15px}
+.summary-top h2{font-size:clamp(20px,2vw,25px);margin:6px 0}
+.facts{border-top:1px solid var(--rule)}
+.fact{display:grid;grid-template-columns:1fr auto;gap:3px 14px;border-bottom:1px solid var(--rule);padding:9px 0;align-items:baseline}
+.fact b{font:600 clamp(16px,1.5vw,20px)/1.3 var(--mono)}
+.fact small{grid-column:1/-1}
+.note{padding:12px 14px;border-left:3px solid var(--flag);background:var(--paper-raised);font-size:14px}
+.note b{display:block;font-size:13px;color:var(--flag);margin-bottom:4px}
+.text-link{border-bottom:1px solid var(--rule);font-size:13px;text-decoration:none;text-align:left}
+.block{border-top:1px solid var(--rule);padding:22px 0 24px;scroll-margin-top:12px}
+.block h2,.block h3{margin-bottom:8px}
+.block .id{color:var(--flag)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:18px var(--space)}
+.chain{gap:6px 10px;font-size:14px;margin:10px 0}
+.chain span{padding:6px 10px;background:var(--paper-sunk);border-radius:2px}
+.chain .me{background:var(--ink);color:var(--paper-raised)}
+.chart-area{background:var(--paper-raised);border:1px solid var(--rule);padding:13px 14px;margin:12px 0}
+#income{min-width:0}
+.panel{border:1px solid var(--rule);background:var(--paper-raised);border-radius:3px}
+summary{font-size:14px;padding:10px 0;font-weight:600}
+table{border-collapse:collapse;width:100%;font-size:13px}
+td,th{text-align:left;border-top:1px solid var(--rule);padding:8px 9px;vertical-align:top}
+td:last-child{text-align:right;font-family:var(--mono)}
+.calc{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:13px 0}
+label{font-size:13px}input{width:100%;display:block;margin-top:4px}
+output{margin:10px 0 6px;display:block;font-size:14px;color:var(--verified);font-weight:600}
+.calculation{padding:16px}
+.jump{display:block;width:100%;text-align:left;color:var(--ink);padding:13px 0;border-top:1px solid var(--rule)}
+.event .jump{font-size:14px}
+.event .jump strong{display:block;margin:4px 0}
+.event .jump small{color:var(--verified)}
+.unavailable{margin:20px 0}
+.signed-amounts{margin-top:10px}
+.signed-amounts td{white-space:nowrap}
+.signed-amounts td:last-child{text-align:right}
+.signed-amounts .subtotal{font-weight:600;background:var(--paper-sunk)}
+.canvas{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(260px,1fr);margin:12px 0 25px}
+.map{position:relative;isolation:isolate;border-right:1px solid var(--rule);padding:18px;background-image:radial-gradient(var(--rule-soft) 1px,transparent 1px);background-size:17px 17px}
+#paths{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.lanes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:10%;min-height:475px}
+.lane{display:flex;flex-direction:column;gap:14px;justify-content:center;align-items:center}
+.lane button{width:100%;max-width:170px;padding:11px 6px;border:1px solid var(--rule);border-radius:4px;background:var(--paper-raised);font-size:14px}
+.lane button[aria-pressed=true]{background:var(--ink);color:var(--paper-raised);border-color:var(--ink)}
+.lane button[aria-pressed=true] small{color:inherit}
+.lane button:hover{border-color:var(--flag)}
+.lane button[aria-pressed=true]:hover{color:var(--paper-raised)}
+.lanes button b{display:block}
+.lanes button.near:not([aria-pressed=true]){border-color:var(--flow)}
+.graph-detail{padding:18px;display:flex;flex-direction:column;gap:13px;font-size:14px}
+.graph-detail h2{font-size:24px}
+.graph-detail h3{padding-top:12px;border-top:1px solid var(--rule);font-size:14px;margin-bottom:4px}
+.legend{gap:8px 14px}
+.legend i{display:inline-block;width:22px;border-top:2px solid var(--flow);vertical-align:middle;margin-right:6px}
+.legend i.indirect{border-top-style:dashed;border-color:var(--flag)}
+.graph-detail .links{margin-top:auto}
+dialog{border:1px solid var(--rule);max-width:min(550px,94%);max-height:90vh;margin:auto;background:var(--paper-raised);color:var(--ink);border-radius:5px;padding:22px}
+dialog::backdrop{background:rgb(8 14 24 / .42)}
+dialog .row{margin-bottom:16px}dialog h3{margin:16px 0 5px}
+dialog p{font-size:14px}dialog a{font-size:13px}dialog .links{margin-top:15px}
+#review{margin-top:20px}
+#review summary{padding:14px 16px}
+#review>div{border-top:1px solid var(--rule);padding:16px}
+#review ul{padding-left:20px;font-size:14px}
+#review li{margin-bottom:7px}
+footer{padding-top:12px;margin-top:15px;border-top:1px solid var(--rule)}
+@media(max-width:970px){
+ .canvas{grid-template-columns:minmax(0,1fr)}
+ .map{border:0;border-bottom:1px solid var(--rule)}
+ .overview{grid-template-columns:minmax(245px,1fr) minmax(0,1.56fr)}
+ .section-nav{gap:6px 15px}
+}
+@media(max-width:740px){
+ main{padding:0 13px 26px}
+ nav{order:3;width:100%}nav a{flex:1;padding-inline:8px}
+ .brand{font-size:17px}.brand .meta{display:none}
+ .heading{margin:17px 0 12px;gap:10px}
+ .overview,.split{grid-template-columns:minmax(0,1fr)}
+ .overview{margin:15px 0;gap:15px}
+ .summary-top{display:contents}
+ .facts{order:2}.overview .note{order:3}.summary-top>.links{order:4}
+ #market-chart{order:1}#chart-stage{height:305px}
+ .chart-area{padding:9px 6px}
+ .map{padding:12px 8px}
+ .lanes{min-height:350px;column-gap:7%}
+ .lane{gap:11px}
+ .lane button{font-size:12px;padding:9px 3px}
+ .lane button small{font-size:10.5px}
+ .section-nav{gap:5px 14px}
+ .graph-detail{padding:14px}
+ td,th{padding:7px 4px}
+ .graph-detail h2{font-size:20px}
+ .heading .links{gap:6px 12px}
+}
+</style>
+</head>
+<body><aside data-v21-history style="font:13px/1.6 system-ui;padding:5px 12px;text-align:center">历史演练 · v2.0 及以前　<a href="coengineering/README.md">v2.1 开发入口</a></aside>
+<main>
+<header>
+<div class="brand">CagentOS <span class="meta">研究工作台　/　交互评审</span></div>
+<nav aria-label="研究对象"><a id="coNav" href="#company/NVDA">个股研究</a><a id="indNav" href="#industry/NVDA">行业图谱</a></nav>
+<div class="links"><a href="#review" id="how">设计取舍</a><button type="button" class="paper-toggle" data-paper-toggle aria-label="切换主题"></button></div>
+</header>
+<details id="review" class="panel">
+<summary>评审说明　·　两个研究主页，一套证据与个人判断</summary>
+<div>
+<div class="split">
+<section><h3>研究对象、事件与工作流</h3>
+<ul>
+<li>保留 v0.3 的六个工作环节，研究只设公司与行业两个主视图。事件有唯一编号和可直接打开的详情，一次记录关联多家企业。对个人计划的影响分开判断。</li>
+<li>稍后读、待核对和未完成的问题留在待研究队列，允许暂时没有公司。商业模式、财务、预测与估值属于公司页内的分析视图。</li>
+<li>自选池承担跨标的发现和持续监控。单标的图表随公司页直接展示。条件命中后，已有计划回到今日复核，新机会进待研究。</li>
+</ul></section>
+<section><h3>底层保留独立身份</h3>
+<ul>
+<li>公司与产业环节多对多。同一公司可有多个上市工具，价格跟随交易所、币种和周期。主流币用独立的交易对信息，沿用同一看盘组件。计划再按本人、工具与持仓批次保存。</li>
+<li>关系边携带方向、类型、证据版本与有效期。行业图和个股局部图共用关系。新闻只登记一次，持仓日报仅检索本人有权查看的记录。</li>
+<li>按公司、期间、会计口径和版本保存底稿。内部判断与仓位独立，Cagent Research 仅引用作者核准的公开字段。</li>
+</ul></section>
+</div>
+<p class="caption">参考 <a target="_blank" rel="noreferrer" href="https://www.theta.md/supply-chain">Theta 产业链图谱</a> · <a target="_blank" rel="noreferrer" href="https://www.theta.md/how-we-research">公司研究方法</a> · <a href="CAGENT_RESEARCH_PRD.md">内部财报需求</a> · <a target="_blank" rel="noreferrer" href="https://github.com/pppop00/revenue-flow-skills">Revenue Flow Diagram</a>。两份季报数据按公开原件整理，未运行第三方 Skill。个股页打开时仅为选中的美股代码加载 <a href="https://www.tradingview.com/widget-docs/faq/data/" target="_blank" rel="noreferrer">TradingView 图表</a>，不读取图中指标。</p>
+</div></details>
+<div id="company">
+<div class="heading row">
+<div><span class="kicker" id="coInfo"></span><h1 id="coTitle"></h1><p id="coDesc"></p></div>
+<div class="links"><div class="switch" aria-label="切换个股"><a id="nv" href="#company/NVDA">NVDA</a><a id="mu" href="#company/MU">MU</a></div><a id="locate" href="#industry/NVDA">在图谱中定位 ↗</a></div>
+</div>
+<div class="note unavailable" id="unknown" hidden>本页只收录英伟达与美光的历史样本。请选择已有公司或返回行业图谱。当前未加载其他公司的资料或行情。</div>
+<div id="companyBody">
+<div class="section-nav"><a href="#overview">研究概览</a><a href="#financial">财务与桑基图</a><a href="#position">产业链与护城河</a><a href="#model">预测与估值</a><a href="#evidence">事件与证据</a></div>
+<div id="overview" class="overview">
+<section class="summary-top" id="thesis">
+<div><div class="kicker" id="sample"></div><h2 id="question"></h2><p id="hook"></p></div>
+<div class="facts" id="facts"></div>
+<div class="note" id="counter"></div>
+<div class="links" id="coSources"></div>
+</section>
+<section id="market-chart" hidden aria-labelledby="chart-title">
+        <div class="chart-tools">
+          <h2 id="chart-title">行情看板</h2>
+          <select id="chart-symbol" aria-label="切换图表标的"></select>
+          <a id="chart-external" target="_blank" rel="noopener noreferrer nofollow" hidden>在 TradingView 打开 ↗</a>
+          <button type="button" id="chart-toggle" aria-expanded="true" aria-controls="chart-stage chart-resolve">收起</button>
+        </div>
+        <div id="chart-notice" class="chart-notice"></div>
+        <form id="chart-resolve" hidden>
+          <label for="chart-code">TradingView 代码</label>
+          <div class="chart-field">
+            <input id="chart-code" placeholder="例如 NASDAQ:MU" maxlength="32" autocomplete="off" required>
+            <button class="btn primary">显示图表</button>
+          </div>
+          <p>支持 NASDAQ、NYSE、AMEX 美股及 Coinbase、Kraken、Bitstamp 的 BTCUSD、ETHUSD 现货。这里只改变参照图。</p>
+          <p role="alert" id="chart-error"></p>
+        </form>
+        <div id="chart-stage" hidden>
+          <div id="chart-message" role="status"></div>
+        </div>
+        <div class="chart-foot" hidden>
+          <a href="https://www.tradingview.com/?utm_medium=widget_new&amp;utm_campaign=advanced-chart"
+             rel="noopener noreferrer nofollow" target="_blank">在 TradingView 跟踪所有市场</a>
+          <div class="chart-recovery"><span>图表未显示？</span><button type="button" id="chart-retry" class="link">重新加载</button></div>
+        </div>
+      </section>
+</div>
+<section class="block" id="financial">
+<div class="row"><div><div class="id" id="quarter"></div><h2>收入如何变成净利润</h2></div><div class="links" id="sources"></div></div>
+<figure class="chart-area"><div id="income"></div><figcaption id="moneyNote"></figcaption></figure>
+<details id="reconcile"><summary id="balance"></summary><div id="checks"></div></details>
+</section>
+<section class="block" id="position">
+<div class="id">公司在产业链中的位置</div>
+<div class="row"><h2>靠什么赚钱，谁可能替代它？</h2><a id="chainJump" class="text-link" href="#industry/NVDA">查看完整产业关系 ↗</a></div>
+<div id="chain" class="chain"></div>
+<div class="split"><div><h3>业务与竞争优势假设</h3><p id="adv"></p></div><div><h3>弱点与验证方式</h3><p id="risk"></p></div></div>
+</section>
+<div class="split block">
+<section id="model">
+<div class="id">情景试算 · 只在本页计算</div><h2>估值依赖哪两个假设？</h2>
+<div class="calculation panel">
+<p>可输入相对样本财季下一财年的预测每股收益与估值倍数。页面不提供预测值，也不会把已披露实绩填成预期。</p>
+<div class="calc"><label>预测每股收益（美元）<input id="eps" type="number" inputmode="decimal" step="any" placeholder="自行填写"></label><label>假设市盈率（倍）<input id="pe" type="number" inputmode="decimal" min="0" step="any" placeholder="自行填写"></label></div>
+<output id="valuation" aria-live="polite"></output><small>按公司临时保留试算草稿，刷新即清空。试算未保存为确认基线，不形成目标价或交易建议。</small>
+</div>
+</section>
+<section class="event" id="evidence"><div class="id">公司与行业共享事件</div><h2>哪些证据值得复核？</h2><div id="companyEvents"></div></section>
+</div>
+</div>
+</div>
+<div id="industry" hidden>
+<div class="heading row"><div><span class="kicker">产业链　/　历史披露节选</span><h1>AI 基础设施 <span class="ticker">半导体</span></h1><p>以英伟达 FY2025 披露为中心，从供应商到平台，再到客户。选中一个节点查看关系依据，进入对应公司继续研究。</p></div>
+<div class="links"><label>环节筛选 <select id="scope"><option value="all">全部关系</option><option value="fab">晶圆制造</option><option value="mem">存储器</option><option value="channel">销售渠道</option></select></label></div></div>
+<div class="legend"><span><i></i>直接供给或销售</span><span><i class="indirect"></i>间接客户类别</span><span>线宽不表示金额或供应份额</span></div>
+<div class="canvas panel">
+<div class="map" id="map"><svg id="paths" aria-hidden="true"></svg>
+<div class="lanes"><div class="lane" id="up"></div><div class="lane" id="center"></div><div class="lane" id="down"></div></div>
+</div>
+<aside class="graph-detail" id="nodeInfo" aria-live="polite"></aside>
+</div>
+<div class="split block"><section class="event"><span class="id" id="scopeLabel"></span><h2>沿产业链查证</h2><div id="sectorEvents" aria-live="polite"></div></section>
+<section><span class="id">下一层 · 资本开支视角</span><h2>每 100 美元支出去向哪里？</h2>
+<p>先核对采购方、支出范围和时间，再分解到环节。公开资料未披露的份额标为未知。供货关系不能推算出每家实际拿到的订单。</p>
+<p>产业图谱用来查关系，金额分配需要另一套有来源的底稿。本例没有导入支出分配数据。</p>
+</section></div></div>
+<footer><span>本地评审稿 · 两份历史季报和一组产业关系 · 不读写个人工作区</span><a href="CAGENTOS_2_V03_FEASIBILITY.html">原图 35 项能力评估 ↗</a></footer>
+</main>
+<dialog id="eventPanel" aria-labelledby="eventTitle"><div class="row"><span class="kicker" id="eventDate"></span><button id="closeEvent" type="button" class="text-link">关闭 ×</button></div><div id="eventContent"></div></dialog>
+<script src="../src/cagent_os/interfaces/http/static/workbench/chart.js"></script>
+<script>
+function drawIncome(container, ticker) {
+  const data = {
+    NVDA: { segments: [['计算与网络',36036],['图形',3295]], sales:39331, cost:10608,
+      gross:28723, opex:4689, op:24034, other:1183, pre:25217, tax:3126, equity:0, net:22091 },
+    MU: { segments: [['计算与网络',4564],['存储',1392],['移动',1068],['嵌入式',1025],['其他',4]],
+      sales:8053, cost:5090, gross:2963, opex:1190, op:1773, other:-15, pre:1758, tax:177, equity:2, net:1583 }
+  }[ticker];
+  if (!data || !data.segments?.length ||
+      ![data.sales,data.cost,data.gross,data.opex,data.op,data.other,data.pre,data.tax,data.equity,data.net,
+        ...data.segments.map(v=>v[1])].every(Number.isFinite) ||
+      data.segments.reduce((s, v) => s + v[1], 0) !== data.sales ||
+      data.sales - data.cost !== data.gross || data.gross - data.opex !== data.op ||
+      data.op + data.other !== data.pre || data.pre - data.tax + data.equity !== data.net) {
+    container.textContent = '缺少完整且可勾稽的利润表数据。';
+    return;
+  }
+  const d = data, fmt = n => n.toLocaleString('en-US'),
+    sign = n => (n < 0 ? '−' : '+') + fmt(Math.abs(n)),
+    share = n => n > 0 && 100*n/d.sales < .1 ? '&lt;0.1%' : (100*n/d.sales).toFixed(1) + '%',
+    blue = 'var(--flow)', green = 'var(--verified)', amber = 'var(--flag)';
+  // The diagram assumes positive flows. Never encode a loss as a profit
+  // by taking its magnitude. Costs/tax are subtracted in this schema.
+  if (d.sales<=0 || d.segments.some(v=>v[1]<0) ||
+      [d.cost,d.gross,d.opex,d.op,d.pre,d.tax,d.equity,d.net,d.pre-d.tax].some(n=>n<0)) {
+    const rows = [
+      ...d.segments.map(([label,n])=>['分部 · '+label,n]),
+      ['营业收入',d.sales,true],['营业成本',-d.cost],['毛利',d.gross,true],
+      ['营业费用净额',-d.opex],['营业利润',d.op,true],['其他净收益或损失',d.other],
+      ['税前利润',d.pre,true],[d.tax<0?'所得税收益':'所得税费用',-d.tax],
+      ['权益法损益',d.equity],['净利润',d.net,true]
+    ];
+    const table=document.createElement('table');
+    table.className='signed-amounts';
+    table.innerHTML='<thead><tr><th>科目</th><th>金额 · 百万美元</th></tr></thead><tbody></tbody>';
+    for (const [label,n,subtotal] of rows) {
+      const row=table.tBodies[0].insertRow();
+      if (subtotal) row.className='subtotal';
+      row.insertCell().textContent=label;
+      row.insertCell().textContent=subtotal || n===0 ? fmt(n) : sign(n);
+    }
+    container.textContent='本期含亏损、税收收益或反向科目。按实际增减列示，暂不绘制桑基图。';
+    container.append(table);
+    return;
+  }
+  // Ribbons share one scale. Below a pixel, a dashed guide identifies the route only.
+  const scale = n => 169*n/d.sales, bar = 10;
+  const ribbon = (x,y,to,end,n,c,alpha=.27) => {
+    const h = scale(n), a = x+bar, b = a + (to-a)*.46, f = to - (to-a)*.46;
+    if (h < 1) return '<path d="M'+a+' '+y+' C'+b+' '+y+' '+f+' '+end+' '+to+' '+end+
+      '" fill="none" stroke="'+c+'" stroke-width="1" stroke-dasharray="3 4" opacity=".8"/>';
+    return '<path d="M'+a+' '+y+' C'+b+' '+y+' '+f+' '+end+' '+to+' '+end+
+      ' v'+h+' C'+f+' '+(end+h)+' '+b+' '+(y+h)+' '+a+' '+(y+h)+'Z" fill="'+c+'" fill-opacity="'+alpha+'"/>';
+  };
+  const block = (x,y,n,c,alpha=1) => '<rect x="'+x+'" y="'+y+'" width="'+bar+'" height="'+
+    scale(n)+'" fill="'+c+'" opacity="'+alpha+'"/>';
+  const text = (x,y,value,cls,anchor='middle',c='var(--ink)') =>
+    '<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" class="'+cls+'" fill="'+c+'">'+value+'</text>';
+  const node = (x,y,n,title,c) => block(x,y,n,c) +
+    text(x+5,20,title,'ci-title') + text(x+5,46,fmt(n),'ci-num') +
+    text(x+5,68,share(n),'ci-share','middle',c);
+  const loss = (x,y,to,n,title) => ribbon(x,y,to,309-scale(n),n,amber,.20) +
+    block(to,309-scale(n),n,amber) + text(to+5,334,title,'ci-caption') +
+    text(to+5,357,sign(-n),'ci-value','middle',amber);
+  const addition = (x,y,to,end,n,title,labelX) => ribbon(x,y,to,end,n,blue,.45) +
+    block(x,y,n,blue) + text(labelX,y+25,title,'ci-caption') +
+    text(labelX,y+47,sign(n),'ci-value','middle',blue);
+  const s=136, a=308, b=486, c=664, f=840, g=1026;
+  const sa=92, sb=86, sc=82, sf=80, sg=78;
+  let target = sa, source = 91 - (d.segments.length-2)*6;
+  let graph = text(7,32,'分部收入','ci-title','start') +
+    '<path d="M7 47H146" stroke="var(--rule)"/>';
+  d.segments.forEach(([name,n],i) => {
+    const h=scale(n), mid=source+h/2;
+    graph += ribbon(s,source,a,target,n,blue,.35-i*.036) +
+      block(s,source,n,blue,1-i*.11) + text(120,mid-4,name,'ci-caption','end') +
+      text(120,mid+17,fmt(n),'ci-value','end');
+    target+=h;
+    source+=h+(i === 3 ? 35 : 25);
+  });
+  graph += ribbon(a,sa,b,sb,d.gross,green) + loss(a,sa+scale(d.gross),b,d.cost,'营业成本') +
+    ribbon(b,sb,c,sc,d.op,green,.32) + loss(b,sb+scale(d.op),c,d.opex,'营业费用净额') +
+    ribbon(c,sc,f,sf,Math.min(d.op,d.pre),green,.34) +
+    (d.other>0 ? addition(c,215,f,sf+scale(d.op),d.other,'其他净收益',c+53)
+               : loss(c,sc+scale(d.pre),f,-d.other,'其他净损失')) +
+    ribbon(f,sf,g,sg,d.pre-d.tax,green,.38) +
+    loss(f,sf+scale(d.pre-d.tax),g-(d.equity?70:0),d.tax,'所得税') +
+    (d.equity ? addition(g-45,198,g,sg+scale(d.net-d.equity),d.equity,'权益法收益',g-10) : '') +
+    node(a,sa,d.sales,'营业收入',blue) + node(b,sb,d.gross,'毛利',green) +
+    node(c,sc,d.op,'营业利润',green) + node(f,sf,d.pre,'税前利润',green) + node(g,sg,d.net,'净利润',green);
+  if (ticker === 'MU') {
+    graph += text(291,357,'虚线仅标示小额项目路径','ci-guide','middle','var(--ink-2)');
+  }
+  const step = (label,n,color,detail='',delta=false) =>
+    '<div class="ci-step"><span>'+label+'</span><b style="color:'+color+'">'+(delta?sign(n):fmt(n))+
+    '</b><span>'+detail+'</span></div>';
+  const strip = (n,c) => '<div class="ci-track"><div style="background:'+c+';width:'+100*n/d.sales+'%"></div></div>';
+  const compact = '<div class="ci-mobile"><div class="ci-legend">分部收入 · 占总收入</div>' +
+    d.segments.map(([label,n])=>step(label,n,blue,share(n))+strip(n,blue)).join('') +
+    '<div class="ci-legend">利润表 · 占总收入</div>' +
+    step('营业收入',d.sales,blue,'100%')+strip(d.sales,blue)+step('营业成本',-d.cost,amber,'',true)+
+    step('毛利',d.gross,green,share(d.gross))+strip(d.gross,green)+step('营业费用净额',-d.opex,amber,'',true)+
+    step('营业利润',d.op,green,share(d.op))+strip(d.op,green)+
+    step(d.other>0?'其他净收益':'其他净损失',d.other,d.other>0?blue:amber,'',true)+
+    step('税前利润',d.pre,green,share(d.pre))+strip(d.pre,green)+step('所得税',-d.tax,amber,'',true)+
+    (d.equity?step('权益法收益',d.equity,blue,'',true):'')+
+    step('净利润',d.net,green,share(d.net))+strip(d.net,green)+'</div>';
+  container.innerHTML = `<div class="ci-income">
+    <style>
+      .ci-income{container-type:inline-size;min-width:0;color:var(--ink);font-variant-numeric:tabular-nums}
+      .ci-income .ci-wide{display:block;width:100%;height:auto}
+      .ci-income .ci-wide text{font-family:inherit;letter-spacing:0}
+      .ci-income .ci-guide{font-size:14px}
+      .ci-income .ci-title{font-size:17px;font-weight:600}
+      .ci-income .ci-num{font-size:23px;font-weight:650}
+      .ci-income .ci-value{font-size:18px;font-weight:600}
+      .ci-income .ci-share,.ci-income .ci-caption{font-size:16px;font-weight:500}
+      .ci-income .ci-mobile{display:none}
+      .ci-income .ci-step{display:grid;align-items:baseline;grid-template-columns:1fr 6em 4.8em;gap:4px;padding:4px 0;font-size:14px}
+      .ci-income .ci-step b,.ci-income .ci-step span:last-child{text-align:right}
+      .ci-income .ci-step span:last-child{font-size:12px;color:var(--ink-2)}
+      .ci-income .ci-track{height:4px;margin:0 0 4px;background:var(--rule)}
+      .ci-income .ci-track>div{height:100%}
+      .ci-income .ci-legend{padding:8px 0;margin-top:6px;border-top:1px solid var(--rule);font-size:12px;color:var(--ink-2)}
+      @container (max-width:785px){.ci-income .ci-wide{display:none}.ci-income .ci-mobile{display:block}}
+    </style>
+    <svg xmlns="http://www.w3.org/2000/svg" class="ci-wide" viewBox="0 0 1100 376" role="img" aria-label="${ticker} 利润表。营业收入 ${fmt(d.sales)}，营业利润 ${fmt(d.op)}，净利润 ${fmt(d.net)}，净利率 ${share(d.net)}。">${graph}</svg>
+    ${compact}
+  </div>`;
+}
+
+const el = id => document.getElementById(id);
+const ext = (href,text) => '<a target="_blank" rel="noopener noreferrer" href="'+href+'">'+text+' ↗</a>';
+const nvK = 'https://www.sec.gov/Archives/edgar/data/1045810/000104581025000023/nvda-20250126.htm';
+const nvPR = 'https://www.sec.gov/Archives/edgar/data/1045810/000104581025000021/q4fy25pr.htm';
+const nvCFO = 'https://s201.q4cdn.com/141608511/files/doc_financials/2025/Q425/Q4FY25-CFO-Commentary.pdf#page=1';
+const muQ = 'https://www.sec.gov/Archives/edgar/data/723125/000072312525000009/mu-20250227.htm';
+const muPR = 'https://www.sec.gov/Archives/edgar/data/723125/000072312525000006/a2025q2ex991-pressrelease.htm';
+const companies = {
+  NVDA:{
+    name:'英伟达', english:'NVIDIA', end:'2025-01-26', quarter:'FY2025 Q4', area:'加速计算平台',
+    q:'数据中心增长，利润率为什么回落？',
+    hook:'数据中心与游戏业务走势分化。先看收入构成和毛利率，再判断产品切换的影响。',
+    metrics:[['数据中心收入','35,580','环比 +16%　·　市场平台口径'],['游戏收入','2,544','环比 −22%　·　市场平台口径'],['GAAP 毛利率','73.0%','较上季下降 1.6 个百分点']],
+    challenge:'若新产品放量后毛利率仍未恢复，需要重新评估产品组合、交付成本与定价能力。',
+    adv:'公司销售加速计算、网络和图形产品。CUDA、开发库与整机协同可能提高迁移成本。要验证这一判断，需要跟踪客户实际部署和替代方案。',
+    risk:'晶圆、存储器和封装依赖外部伙伴。可分别核对产能约束、供货替代和毛利率变化，避免把同时发生的事件直接连成因果。',
+    chain:['晶圆与存储器','NVDA · 加速计算平台','设备商与系统集成商'],
+    accounting:'分部按计算与网络、图形划分。上方的数据中心、游戏是另一种分类，不能重复相加。',
+    check:[['分部 → 营业收入','36,036 + 3,295 = 39,331'],['营业收入 → 毛利','39,331 − 10,608 = 28,723'],['研发与销售管理费用','3,714 + 975 = 4,689'],['毛利 → 营业利润','28,723 − 4,689 = 24,034'],['利息与其他净额','511 − 61 + 733 = +1,183'],['营业利润 → 税前利润','24,034 + 1,183 = 25,217'],['税前利润 → 净利润','25,217 − 3,126 = 22,091']],
+    sources:ext(nvPR,'公司季报公告')+ext(nvCFO,'财务负责人说明'),
+    business:ext(nvK,'10-K 业务与供应链')
+  },
+  MU:{
+    name:'美光科技', english:'Micron Technology', end:'2025-02-27', quarter:'FY2025 Q2', area:'存储器与存储解决方案',
+    q:'HBM 增长，能抵消其他业务压力吗？',
+    hook:'计算与网络收入上升，移动与存储业务收入回落。判断需求时要分开看出货、价格和产品组合。',
+    metrics:[['计算与网络收入','4,564','环比 +4%　·　财报业务单元口径'],['移动业务收入','1,068','环比 −30%　·　财报业务单元口径'],['GAAP 毛利率','36.8%','较上季下降 1.6 个百分点']],
+    challenge:'如果高带宽存储器持续增长，集团利润率却继续承压，需要拆开核对其他产品价格与出货量。',
+    adv:'公司销售存储器和存储解决方案。高带宽存储器（HBM）的产品认证与量产能力可能构成优势，要通过出货与盈利持续性验证。',
+    risk:'移动端库存和 NAND 价格压力可能抵消数据中心业务的改善。应对照各业务单元的营业利润，不用全公司均值替代。',
+    chain:['存储器','MU · 存储器供应商','NVDA 等平台客户'],
+    accounting:'分部沿用该季度披露的业务单元。营业费用净额含其他经营费用，权益法收益在税后单列。',
+    check:[['业务单元 → 营业收入','4,564 + 1,392 + 1,068 + 1,025 + 4 = 8,053'],['营业收入 → 毛利','8,053 − 5,090 = 2,963'],['研发、销售管理及其他经营费用','898 + 285 + 7 = 1,190'],['毛利 → 营业利润','2,963 − 1,190 = 1,773'],['利息与其他净额','108 − 112 − 11 = −15'],['营业利润 → 税前利润','1,773 − 15 = 1,758'],['减税费，加权益法收益','1,758 − 177 + 2 = 1,583']],
+    sources:ext(muQ,'10-Q 原表与业务单元')+ext(muPR,'公司季报公告'),
+    business:ext(muQ,'10-Q 经营讨论')
+  }
+};
+const nodes = {
+  TSM:['台积电','晶圆代工','up','fab','英伟达列明台积电为晶圆代工方。','代工产能变化会影响哪一代产品？仍需验证制程与交付窗口。'],
+  Samsung:['三星电子','代工与存储器','up','fab mem','同一家公司同时出现在英伟达的代工与存储器采购名单中。','把两个业务角色分开跟踪，不能把代工变化当成存储器份额变化。'],
+  SK:['SK 海力士','存储器','up','mem','英伟达列明 SK 海力士为存储器采购来源之一。','需要进一步查证产品规格和时间，不能按供应商数量均分采购额。'],
+  MU:['美光科技','MU · 存储器','up','mem','英伟达年报将美光列为存储器采购来源之一。','这条关系能支持跟踪双方披露，但无法据此推出 HBM 采购比例或新增订单。'],
+  NVDA:['英伟达','NVDA · 平台','center','fab mem channel','英伟达向代工厂和存储器供应商采购，直接客户包含设备制造商、分销商和系统集成商。','上游供给变化会影响交付速度、产品组合还是成本？先核对具体产品与期间。'],
+  OEM:['设备制造商','OEM / ODM','down','channel','年报将 OEM 与 ODM 列为直接客户类别。','核对渠道库存与终端安装进度，避免把发货直接解释为终端使用。'],
+  Channel:['集成与分销','直接客户类别','down','channel','系统集成商和分销商是英伟达的直接客户类别之一。','终端客户可能经由这些渠道采购，不能把两层收入相加。'],
+  CSP:['云服务商','间接客户示例','down','channel','公司披露的间接客户类别包括云服务商。图中虚线表示可能经渠道触达。','需分别验证资本开支、实际采购和项目验收。这里没有特定云厂商的采购证明。']
+};
+const edges = [
+ ['TSM','NVDA','fab'],['Samsung','NVDA','fab mem'],['SK','NVDA','mem'],['MU','NVDA','mem'],
+ ['NVDA','OEM','channel'],['NVDA','Channel','channel'],['NVDA','CSP','channel']
+];
+let ticker='NVDA', selected='NVDA', activeScope='all', display=null;
+// Each archived disclosure has its own ID, not a ticker lookup. The same
+// annual document has role-specific evidence, separate from earnings news.
+const disclosures = [
+  {
+    id:'nvda-fy25-q4-v1', issuer:'NVDA', topics:['all'], related:['NVDA','MU'],
+    sources:ext(nvPR,'公司季报公告')+ext(nvCFO,'财务负责人说明'),
+    date:'2025-02-26', title:'英伟达披露 FY2025 Q4 业绩',
+    fact:'数据中心收入环比增长 16%，GAAP 毛利率环比下降 1.6 个百分点。',
+    impact:['核对新品交付、收入结构与毛利率是否同步改善。','核对存储器相关需求是否体现为实际出货。不能从平台收入直接推出单家供应商订单。']
+  },
+  {
+    id:'mu-fy25-q2-v1', issuer:'MU', topics:['all','mem'], related:['MU','NVDA'],
+    sources:ext(muQ,'10-Q 原表与业务单元')+ext(muPR,'公司季报公告'),
+    date:'2025-03-20',title:'美光披露 FY2025 Q2 业绩',
+    fact:'公司披露本季 HBM 收入突破 10 亿美元，移动业务收入环比下降 30%。',
+    impact:['复核高带宽存储器的供给线索，单家供应商披露不能证明平台交付瓶颈已解决。','比较计算与网络和移动业务的营业利润，检验产品组合假设。']
+  }
+];
+const roles = {fab:'晶圆制造',mem:'存储器',channel:'销售渠道'};
+for (const [role,label] of Object.entries(roles)) {
+  const businesses=edges.filter(([, ,types])=>types.split(' ').includes(role));
+  disclosures.push({
+    id:'nvda-fy25-'+role+'-v1', issuer:'NVDA', role, topics:[role],
+    related:[...new Set(businesses.flatMap(([a,b])=>[a,b]))],
+    date:'FY2025 年报', title:'英伟达 · '+label+'关系', sources:ext(nvK,'10-K · 业务与客户'),
+    fact:{
+      fab:'英伟达列明台积电和三星电子为晶圆代工方。',
+      mem:'英伟达列明 SK 海力士、美光及三星电子为存储器采购来源。',
+      channel:'英伟达列举了直接销售渠道和间接客户类别。云服务商是间接客户类别的例子。'
+    }[role]
+  });
+}
+const eventIndex = new Map(disclosures.map(event=>[event.id,event]));
+const drafts = new Map();
+let context='';
+function eventRow(item) {
+  const caption=item.role?'查关系与披露出处':'查看原件与两条影响路径';
+  return '<button type="button" class="jump" data-event="'+item.issuer+'" data-event-id="'+item.id+'">' +
+    '<span class="meta">'+item.date+'　·　'+item.issuer+'</span><strong>'+item.title+'</strong>' +
+    '<small>'+caption+' ↗</small></button>';
+}
+function showEvent(item){
+  el('eventDate').textContent=item.date+'　·　'+item.id;
+  const links=item.related.filter(key=>Object.hasOwn(companies,key));
+  const body=item.role ? '<h3>证据边界</h3><p>关系仅代表该版年报中的披露，不能推算订单、份额或产能。</p>'+
+      '<div class="links">'+links.map(k=>'<a href="#company/'+k+'" data-jump="'+k+'">'+k+' 个股研究 ↗</a>').join('')+'</div>'
+    : '<h3>需要核对的影响 · 研究问题</h3>'+['NVDA','MU'].map((key,i)=>
+      '<p><a href="#company/'+key+'" data-jump="'+key+'">'+key+' ↗</a>　'+item.impact[i]+'</p>').join('')+
+      '<h3>证据边界</h3><p>两家公司的报告期不同。供货关系只作为研究线索，仍需分别核对产品、价格、交付和收入确认时点。</p><div class="links">'+ext(nvK,'关系出处 · 英伟达 FY2025 年报')+'</div>';
+  el('eventContent').innerHTML='<h2 id="eventTitle">'+item.title+'</h2><p>'+item.fact+'</p><div class="links">'+item.sources+'</div>'+body+
+    '<div class="links"><a href="#event/'+item.id+'">事件独立链接 ↗</a></div>';
+  el('eventPanel').showModal();
+}
+function computePrice(){
+  drafts.set(ticker,[el('eps').value,el('pe').value]);
+  const eps=el('eps').valueAsNumber, pe=el('pe').valueAsNumber;
+  el('valuation').textContent=eps>0 && pe>0 && Number.isFinite(eps*pe)
+    ? '假设对应的每股价值　'+(eps*pe).toLocaleString('zh-CN',{style:'currency',currency:'USD'})+' / 股'
+    : eps<=0 || pe<=0 ? '此处的市盈率试算只适用于正收益、正倍数。' : '等待两项假设';
+}
+function loadCompany(k){
+  const item=companies[k];
+  ticker=k;
+  [el('eps').value,el('pe').value]=drafts.get(k)||['',''];
+  computePrice();
+  el('coInfo').textContent='个股研究　/　'+item.area;
+  el('coTitle').innerHTML=item.name+' <span class="ticker">NASDAQ:'+k+'</span>';
+  el('coDesc').textContent=item.english+'　·　历史研究样本，非最新财报';
+  el('sample').textContent=item.quarter+' 实绩　·　百万美元';
+  el('question').textContent=item.q;
+  el('hook').textContent=item.hook;
+  el('facts').innerHTML=item.metrics.map(m=>'<div class="fact"><span>'+m[0]+'</span><b>'+m[1]+'</b><small>'+m[2]+'</small></div>').join('');
+  el('counter').innerHTML='<b>什么会动摇原判断</b>'+item.challenge;
+  el('coSources').innerHTML=item.sources;
+  el('sources').innerHTML=item.sources;
+  el('quarter').textContent=item.quarter+'　·　截至 '+item.end+'　·　GAAP　·　百万美元';
+  el('moneyNote').textContent='比例均以营业收入为分母。'+item.accounting;
+  el('reconcile').open=false;
+  el('balance').textContent='展开核对七组金额 · '+item.quarter;
+  el('checks').innerHTML='<table><thead><tr><th>项目</th><th>勾稽关系 · 百万美元</th></tr></thead><tbody>'+
+    item.check.map(m=>'<tr><td>'+m[0]+'</td><td>'+m[1]+'</td></tr>').join('')+'</tbody></table>';
+  el('chain').innerHTML=item.chain.map((v,i)=>'<span class="'+(i===1?'me':'')+'">'+v+'</span>').join(' → ');
+  el('adv').textContent=item.adv;
+  el('risk').innerHTML=item.risk+'<br><span class="links">'+item.business+(k==='MU'?ext(nvK,'产业关系原件'):'')+'</span>';
+  el('companyEvents').innerHTML=disclosures.filter(event=>event.related.includes(k))
+    .sort((a,b)=>Number(b.issuer===k)-Number(a.issuer===k)).map(eventRow).join('');
+  el('nv').setAttribute('aria-current',k==='NVDA'?'page':'false');
+  el('mu').setAttribute('aria-current',k==='MU'?'page':'false');
+  el('locate').href=el('chainJump').href='#industry/'+k+'/'+activeScope;
+  drawIncome(el('income'),k);
+  el('chart-title').textContent=k+' 当前行情 · TradingView';
+  if (typeof marketChart === 'undefined') {
+    el('market-chart').hidden=false;
+    el('chart-notice').textContent='图表不可用，请在浏览器打开本地文档。财报与产业关系仍可查阅。';
+    el('chart-symbol').hidden=el('chart-toggle').hidden=true;
+    return;
+  }
+  marketChart.show('review:'+k,'NASDAQ:'+k);
+  el('chart-symbol').hidden=true;
+  el('chart-notice').textContent='联网时显示当前外部图表，行情可能延迟。图表与历史财季时点不同。';
+}
+function visible(k){return activeScope==='all'||nodes[k][3].split(' ').includes(activeScope);}
+function lines(){
+  if(display!=='industry')return;
+  const map=el('map').getBoundingClientRect();
+  const parts=['<defs>'+['flow','flag','rule'].map(c=>'<marker id="end-'+c+'" viewBox="0 0 9 9" refX="8" refY="4.5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L9 4.5 L0 9Z" fill="var(--'+c+')"/></marker>').join('')+'</defs>'];
+  for(const [a,b] of edges){
+    if(!visible(a)||!visible(b))continue;
+    const x=el('node-'+a).getBoundingClientRect(), y=el('node-'+b).getBoundingClientRect();
+    const x1=x.right-map.left, y1=x.top+x.height/2-map.top, x2=y.left-map.left-2, y2=y.top+y.height/2-map.top;
+    const color=[a,b].includes(selected)?(b==='CSP'?'flag':'flow'):'rule';
+    parts.push('<path d="M'+x1+' '+y1+' C'+(x1+(x2-x1)*.55)+' '+y1+' '+(x2-(x2-x1)*.55)+' '+y2+' '+x2+' '+y2+'" fill="none" stroke="var(--'+color+')" stroke-width="1.75" '+(b==='CSP'?'stroke-dasharray="5 4" ':'')+'marker-end="url(#end-'+color+')" />');
+  }
+  el('paths').innerHTML=parts.join('');
+}
+function graph(k){
+  selected=visible(k)?k:'NVDA';
+  el('scope').value=activeScope;
+  const data=nodes[selected], canOpen=Object.hasOwn(companies,selected);
+  for (const [id,node] of Object.entries(nodes)){
+    const btn=el('node-'+id);
+    btn.hidden=!visible(id);
+    btn.setAttribute('aria-pressed',String(id===selected));
+    btn.classList.toggle('near',edges.some(([a,b])=>(a===id&&b===selected)||(b===id&&a===selected)));
+  }
+  const related=disclosures.filter(event=>event.related.includes(selected) &&
+    (activeScope==='all'||event.topics.includes(activeScope)));
+  const relationships=related.filter(event=>event.role);
+  const news=related.filter(event=>!event.role);
+  const filtered=activeScope!=='all' && (selected==='Samsung'||selected==='NVDA');
+  const roleLabel=filtered ? roles[activeScope] : data[1];
+  const roleFact=filtered && relationships.length===1 ? relationships[0].fact : data[4];
+  el('scopeLabel').textContent=data[0]+' · '+(roles[activeScope]||'全部关系')+' · 相关动态';
+  el('sectorEvents').innerHTML=news.map(eventRow).join('') ||
+    '<p>当前样本未收录该节点与环节的相关动态。可在关系证据中核对年报原文。</p>';
+  el('nodeInfo').innerHTML='<div><span class="kicker">关系证据　/　FY2025</span><h2>'+data[0]+'</h2><small>'+roleLabel+'</small></div>'+
+    '<div><h3>已披露的关系</h3><p>'+roleFact+'</p></div><div><h3>下一步查什么</h3><p>'+data[5]+'</p></div>'+
+    '<div class="event">'+relationships.map(eventRow).join('')+'</div><div class="links">'+
+    (canOpen?'<a class="solid" href="#company/'+selected+'">进入 '+selected+' 个股研究 →</a>':
+       '<small>本稿仅展开 NVDA 与 MU 两个公司页。</small><a href="#industry/NVDA/all">回到平台全景</a>')+'</div>';
+  el('indNav').href='#industry/'+selected+'/'+activeScope;
+  lines();
+}
+for(const [k,item] of Object.entries(nodes)){
+  const button=document.createElement('button');
+  button.id='node-'+k;
+  button.innerHTML='<b>'+item[0]+'</b><small>'+item[1]+'</small>';
+  button.onclick=()=>{location.hash='industry/'+k+'/'+activeScope;};
+  el(item[2]).append(button);
+}
+el('scope').onchange=()=>{
+  activeScope=el('scope').value;
+  location.hash='industry/'+(visible(selected)?selected:'NVDA')+'/'+activeScope;
+};
+new ResizeObserver(lines).observe(el('map'));
+for(const id of ['eps','pe'])el(id).addEventListener('input',computePrice);
+function dismissEvent(){
+  if (history.state?.openedFrom===context) history.back();
+  else location.replace('#'+context);
+}
+el('closeEvent').onclick=dismissEvent;
+el('eventPanel').addEventListener('cancel',event=>{
+  event.preventDefault();
+  dismissEvent();
+});
+document.addEventListener('click',event=>{
+  const button=event.target.closest('[data-event-id]');
+  if(button){
+    history.pushState({openedFrom:context},'','#event/'+button.dataset.eventId+'/'+context);
+    navigate();
+  }
+  const jump=event.target.closest('[data-jump]');
+  if(jump){
+    event.preventDefault();
+    location.replace(jump.hash);
+    window.scrollTo(0,0);
+  }
+});
+document.querySelectorAll('.section-nav a').forEach(link=>link.addEventListener('click',event=>{
+  event.preventDefault();
+  el(link.hash.slice(1)).scrollIntoView({block:'start'});
+}));
+el('how').onclick=event=>{
+  event.preventDefault();el('review').open=!el('review').open;
+  if(el('review').open)el('review').scrollIntoView({block:'start'});
+};
+function unavailable(title,code){
+  if(typeof marketChart!=='undefined')marketChart.hide();
+  display=null;
+  context='';
+  el('industry').hidden=true;
+  el('company').hidden=false;
+  el('companyBody').hidden=el('locate').hidden=true;
+  el('unknown').hidden=false;
+  el('coTitle').textContent=title;
+  el('coDesc').textContent=code;
+  el('coInfo').textContent='研究样本 · 未覆盖';
+  for(const id of ['coNav','indNav','nv','mu'])el(id).setAttribute('aria-current','false');
+  el('coNav').href='#company/NVDA';
+  el('indNav').href='#industry/NVDA/all';
+  window.scrollTo(0,0);
+}
+function navigate(){
+  if(el('eventPanel').open)el('eventPanel').close();
+  const hash=location.hash.slice(1)||'company/NVDA';
+  const eventMatch=hash.match(/^event\/([a-z0-9-]+)(?:\/(.+))?$/);
+  const item=eventMatch && eventIndex.get(eventMatch[1]);
+  if (eventMatch&&!item) return unavailable('未收录此事件版本',eventMatch[1]);
+  const route=item ? eventMatch[2]||'company/'+item.issuer : hash;
+  const [,kind,k,scope]=route.match(/^(company|industry)\/([\w.:-]+)(?:\/(all|fab|mem|channel))?$/)||[];
+  if(!kind || (kind==='company' && (scope || !Object.hasOwn(companies,k))) ||
+      (kind==='industry' && (!Object.hasOwn(nodes,k) || (scope && scope!=='all'&&!nodes[k][3].split(' ').includes(scope))))) {
+    return unavailable('未收录此研究对象或视图',k||route);
+  }
+  if (item && (!item.related.includes(k) || (scope && scope!=='all' && !item.topics.includes(scope)))) {
+    return unavailable('此事件与所选对象或环节不匹配',item.id);
+  }
+  if(context!==route){
+    const same=kind===display;
+    context=route;
+    display=kind;
+    el('unknown').hidden=true;
+    el('companyBody').hidden=el('locate').hidden=false;
+    el('company').hidden=kind!=='company';
+    el('industry').hidden=kind!=='industry';
+    el('coNav').setAttribute('aria-current',kind==='company'?'page':'false');
+    el('indNav').setAttribute('aria-current',kind==='industry'?'page':'false');
+    if (kind==='industry'){
+      if(typeof marketChart!=='undefined')marketChart.hide();
+      activeScope=scope||'all';
+      graph(k);
+    } else {
+      if(!nodes[k][3].split(' ').includes(activeScope))activeScope='all';
+      loadCompany(k);
+      el('indNav').href='#industry/'+ticker+'/'+activeScope;
+    }
+    el('coNav').href='#company/'+(kind==='industry'&&Object.hasOwn(companies,selected)?selected:ticker);
+    if(!same||kind==='company')window.scrollTo(0,0);
+  }
+  if(item)showEvent(item);
+}
+window.addEventListener('hashchange',navigate);
+navigate();
+
+</script>
+</body></html>

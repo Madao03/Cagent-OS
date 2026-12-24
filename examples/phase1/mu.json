@@ -1,0 +1,31 @@
+{
+  "plan_a": {
+    "kind":"mu_guidance", "instrument":"NASDAQ:MU",
+    "period":{"fiscal_quarter":"FY2025Q2","start":"2024-11-29","end":"2025-02-27"},
+    "threshold":"58", "judgment":"模拟甲：同口径指引低于下限才复核原盈利假设。"
+  },
+  "plan_b": {
+    "kind":"mu_guidance", "instrument":"NASDAQ:MU",
+    "period":{"fiscal_quarter":"FY2025Q2","start":"2024-11-29","end":"2025-02-27"},
+    "threshold":"59.5", "judgment":"模拟乙：对指引变化更敏感，保留自己的判断。"
+  },
+  "gaap": {
+    "kind":"guidance_table","instrument":"NASDAQ:MU","revision":1,
+    "source_id":"SIM-MU-GUIDANCE","source_type":"issuer","locator":"模拟指引表 1 / v1",
+    "period":{"fiscal_quarter":"FY2025Q2","start":"2024-11-29","end":"2025-02-27"},
+    "statement":"guidance","published_at":"2024-12-17T21:00:00Z",
+    "received_at":"2024-12-17T21:01:00Z","available_at":"2024-12-17T21:02:00Z",
+    "rows":[{"row":"1","metric":"gross_margin","basis":"GAAP","unit":"%","low":"55","high":"57"}]
+  },
+  "table": {
+    "kind":"guidance_table","instrument":"NASDAQ:MU","revision":2,
+    "source_id":"SIM-MU-GUIDANCE","source_type":"issuer","locator":"模拟指引表 1 / v2",
+    "period":{"fiscal_quarter":"FY2025Q2","start":"2024-11-29","end":"2025-02-27"},
+    "statement":"guidance","published_at":"2024-12-18T21:00:00Z",
+    "received_at":"2024-12-18T21:01:00Z","available_at":"2024-12-18T21:02:00Z",
+    "rows":[
+      {"row":"1","metric":"gross_margin","basis":"GAAP","unit":"%","low":"55","high":"57"},
+      {"row":"2","metric":"gross_margin","basis":"non-GAAP","unit":"%","low":"58","high":"60"}
+    ]
+  }
+}

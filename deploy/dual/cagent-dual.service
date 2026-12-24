@@ -1,0 +1,30 @@
+[Unit]
+Description=CagentOS isolated two-member preview
+After=local-fs.target
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=cagent-dual
+Group=cagent-dual
+UMask=0077
+StateDirectory=cagent-dual
+StateDirectoryMode=0700
+WorkingDirectory=/opt/cagent-dual/current
+ExecStart=/opt/cagent-dual/current/.venv/bin/python -IB /opt/cagent-dual/current/deploy/dual/manage.py --state /var/lib/cagent-dual/slot-a serve --port 18431
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=60
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

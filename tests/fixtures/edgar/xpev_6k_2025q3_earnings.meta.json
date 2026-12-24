@@ -1,0 +1,13 @@
+{
+  "ticker": "XPEV",
+  "accession": "0001193125-25-283869",
+  "form": "6-K",
+  "filing_date": "2025-11-17",
+  "document": "d948120dex991.htm",
+  "url": "https://www.sec.gov/Archives/edgar/data/1810997/000119312525283869/d948120dex991.htm",
+  "content_type": "text/html",
+  "fixture_kind": "offline_reconstruction",
+  "description": "Offline parser fixture rebuilt from reported facts using new test markup. Source identifiers refer to the filing. Size and digest describe this fixture.",
+  "size_bytes": 3517,
+  "sha256": "cc70b97cbd0b2bddc036af7b2c0a07e21c5c080a88fca14de6d49db426098f6b"
+}

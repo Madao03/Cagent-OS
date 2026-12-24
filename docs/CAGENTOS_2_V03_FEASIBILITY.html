@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CagentOS · 每日投研工作流 v0.3 可行性评估</title>
+<link rel="stylesheet" href="../src/cagent_os/interfaces/http/static/paper/theme.css">
+<script src="../src/cagent_os/interfaces/http/static/paper/theme.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.62 var(--font-display);overflow-wrap:anywhere}
+main{max-width:1250px;margin:auto;padding:20px 30px 55px}
+header,nav,.row,.actions,.marks,.foot{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+header{padding-bottom:15px;border-bottom:1px solid var(--rule)}
+header strong{font-size:18px;letter-spacing:-.03em;margin-right:auto}
+header small,code,.id,.eyebrow,.tag,.marks,.src,.foot{font:12px/1.6 var(--font-mono)}
+small,.muted,p,li{color:var(--ink-2)}
+header small{margin-left:12px;letter-spacing:.03em}
+a{color:var(--ink-2);text-underline-offset:4px}a:hover,summary:hover{color:var(--flag)}
+button,summary,select{cursor:pointer}
+h1,h2,h3,p,ol{margin:0}h1{font-size:clamp(27px,3.3vw,40px);line-height:1.25;letter-spacing:-.04em;margin:9px 0 10px}
+h2{font-size:22px;line-height:1.35}h3{font-size:17px}
+nav{gap:5px}nav a,select,.jump{display:inline-block;font:500 13px/1.5 var(--font-display);padding:7px 11px;background:var(--paper-raised);color:var(--ink);border:1px solid var(--rule);border-radius:2px;text-decoration:none}
+nav a:hover,.jump:hover{border-color:var(--ink)}
+.eyebrow,.id{color:var(--flag);letter-spacing:.06em}
+.hero{padding:27px 0 20px}
+.hero p{max-width:880px}
+.matrix{background:var(--paper-raised);border:1px solid var(--rule)}
+.row{justify-content:space-between}
+.marks{margin-top:14px;color:var(--ink-2)}
+.marks strong{font-size:15px;color:var(--ink)}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px}
+th{text-align:left;background:var(--paper-sunk);font-weight:500;color:var(--ink-2);font-size:13px}
+td,th{padding:10px 13px;vertical-align:top;border-bottom:1px solid var(--rule-soft)}
+tr:last-child td{border-bottom:0}
+td{color:var(--ink-2)}td:first-child,td strong{color:var(--ink)}
+td a{font-weight:600;color:var(--ink)}
+.val{text-align:center;font-variant-numeric:tabular-nums}
+.intro{margin:12px 0 0;font-size:13px}
+.special{border-left:3px solid var(--flag);margin:18px 0 0;padding:14px 18px;background:var(--paper-raised);font-size:14px}
+.special p{margin-top:5px}.special .id{margin-right:10px}
+section{scroll-margin-top:12px}
+.part{margin-top:34px;border-top:1px solid var(--rule);padding-top:22px}
+.part>p{margin-top:8px}
+.filters{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-block:16px 8px}
+.filters label{display:flex;align-items:center;gap:5px;font-size:13px}
+.filters output{margin-left:auto;font-size:13px}
+.l1{margin-top:19px}
+.lhead{padding:16px 0 13px}
+.lhead p{margin-top:4px;font-size:14px}
+.lhead small{font:12px/1.6 var(--font-mono);color:var(--verified)}
+.tag{display:inline-block;padding:2px 6px;background:var(--paper-sunk);border-radius:2px;white-space:nowrap}
+.tag.partial{color:var(--verified)}
+.tag.fresh{color:var(--flag);background:var(--flag-bg)}
+.l1 .matrix td:first-child{font-weight:600}
+.l1 .matrix td:first-child small{display:block;margin-top:3px;font-weight:400}
+.l1 .matrix .tag{margin-right:6px}
+.src{display:flex;gap:7px 14px;align-items:baseline;flex-wrap:wrap;padding-top:9px;color:var(--ink-2)}
+.stack{margin-top:17px;border-top:1px solid var(--rule)}
+.layer{display:grid;grid-template-columns:1fr 1.9fr;gap:8px 26px;padding:16px 12px;border-bottom:1px solid var(--rule);align-items:start}
+.layer p{font-size:14px;margin-top:5px}.layer h3{font-size:16px}
+.layer .id{display:block;margin-bottom:4px}
+.path{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:14px;margin:14px 0}
+.path b{background:var(--paper-sunk);padding:5px 10px;font-weight:500}
+.path span{color:var(--verified)}
+.warning{font-size:14px;padding:12px 0}.warning b{color:var(--flag)}
+ol{padding-left:22px}li{padding:5px 0;font-size:14px}li b{color:var(--ink)}
+.foot{border-top:1px solid var(--rule);margin-top:27px;padding-top:14px}
+#empty{padding:15px 0}
+[hidden]{display:none!important}
+@media(max-width:860px){
+ main{padding:15px}
+ header small{display:none}nav{width:100%;order:3}
+ .layer{grid-template-columns:1fr;padding:14px 0}
+ .l1 table,.l1 tbody,.l1 tr,.l1 td{display:block;width:100%}
+ .l1 tr{border-bottom:1px solid var(--rule);padding:11px 12px}
+ .l1 tr:last-child{border:0}
+ .l1 thead{display:none}
+ .l1 td{padding:5px 0;border:0}
+ .l1 td:first-child small{display:inline;margin-left:10px}
+ .l1 td:not(:first-child)::before{content:attr(data-h);display:block;font-size:12px;color:var(--verified);font-weight:600;margin:0 0 3px}
+ .l1 td .tag{margin-right:7px}
+ .lhead .row{gap:4px}
+ .hero{padding-top:17px}
+ .summary td,.summary th{padding:9px 6px;font-size:13px}
+ .summary td:last-child,.summary th:last-child{display:none}
+ .summary col:nth-child(1){width:32%!important}
+ .summary col:nth-child(n+2):nth-child(-n+5){width:17%!important}
+ .summary col:last-child{width:0!important}
+ .filters output{margin:0}
+}
+@media(max-width:480px){
+ body{font-size:14px}
+ nav a{font-size:12px;padding:7px 9px}
+ .filters label{flex:auto}
+ .filters select{flex:auto;min-width:0}
+ .special{padding:12px}
+ .summary td,.summary th{font-size:12px}
+ .summary td:first-child a{display:block}
+ .lhead h3{font-size:16px}
+}
+@media print{
+ main{padding:0}
+ .filters,nav,.jump,button{display:none}
+ .l1[hidden],.l1 tr[hidden]{display:revert!important}
+ tr,.layer,.special{break-inside:avoid}
+}
+</style>
+</head>
+<body><aside data-v21-history style="font:13px/1.6 system-ui;padding:5px 12px;text-align:center">历史演练 · v2.0 及以前　<a href="coengineering/README.md">v2.1 开发入口</a></aside><main>
+<header><strong>CagentOS<small>产品架构复核　/　v0.3</small></strong>
+<nav aria-label="页内导航"><a href="#overview">六个模块</a><a href="#daily">持仓日报</a><a href="#map">L2 明细</a><a href="#arch">底层架构</a><a href="#check">怎么验收</a></nav>
+<button type="button" data-paper-toggle class="paper-toggle" aria-label="切换主题"></button></header>
+<section id="overview" class="hero">
+<div class="eyebrow">每日投研工作流　/　原图逐项核对</div>
+<h1>六个模块可以保留，先接通三条输入路径</h1>
+<p>每日更新、待研究、看盘都要回答一件事。新事实改变了谁的哪条判断，是否值得现在重新决定？研究记忆贯穿全过程，执行与复盘分别把条件和规则反馈回来。</p>
+<div class="marks"><span><strong>35</strong> 项原图功能</span><span><strong>22</strong> 项按规则处理</span><span><strong>13</strong> 项由人主判</span><span><strong>＋1</strong> 项新增持仓日报</span></div>
+</section>
+<div class="matrix summary"><table aria-label="六个模块的原图功能数、可行边界和现状">
+<colgroup><col style="width:18%"><col style="width:7%"><col style="width:8%"><col style="width:8%"><col style="width:9%"><col style="width:50%"></colgroup>
+<thead><tr><th>原图 L1</th><th class="val">L2</th><th class="val">规则</th><th class="val">人判</th><th class="val">局部</th><th>下一处关键依赖</th></tr></thead><tbody><tr><td><a href="#module-A">每日更新</a></td><td class="val">7</td><td class="val">6</td><td class="val">1</td><td class="val">2</td><td>持仓快照、公告日历、来源状态和停机补查</td></tr>
+<tr><td><a href="#module-B">待研究</a></td><td class="val">7</td><td class="val">2</td><td class="val">5</td><td class="val">2</td><td>一份原件贯穿分诊、结构化核验、预测与后续复盘</td></tr>
+<tr><td><a href="#module-C">看盘</a></td><td class="val">7</td><td class="val">7</td><td class="val">0</td><td class="val">5</td><td>连续行情、多周期口径、可注册规则、收盘触发</td></tr>
+<tr><td><a href="#module-D">投资决策</a></td><td class="val">6</td><td class="val">1</td><td class="val">5</td><td class="val">1</td><td>事前假设、风险预算、替代方案和人工确认版本</td></tr>
+<tr><td><a href="#module-E">执行与持仓</a></td><td class="val">4</td><td class="val">3</td><td class="val">1</td><td class="val">2</td><td>真实可核对的持仓来源、双向成交与批次对账</td></tr>
+<tr><td><a href="#module-F">复盘与迭代</a></td><td class="val">4</td><td class="val">3</td><td class="val">1</td><td class="val">2</td><td>冻结基准、成本、未参与记录与样本外规则验证</td></tr></tbody></table></div>
+<p class="intro">按图中每个以间隔号分开的投研动作计一项，MA / EMA 合为一项。绿色工程支撑、研究记忆和反馈箭头单列，与原图 35 项分开。规则与人判按最终输出划分，合计为 L2 总数。局部属于另一维度，表示新版已能做其中一步，包含演练专用能力。</p>
+<section class="special" id="daily">
+<h3><span class="id">A8　新增 · 待讨论</span>持仓日报</h3>
+<p>归入每日更新，作为个人持仓视角的独立功能。首要问题是，昨晚的新信息影响了哪一笔持仓的原始逻辑？</p>
+<div class="path"><b>本人持仓快照</b><span>＋</span><b>主动采集新闻</b><span>→</span><b>解析与同源归并</b><span>→</span><b>按权限检索原文和旧判断</b><span>→</span><b>列出变化、出处和缺口</b></div>
+<p>依赖边界先确定。数量、成本和价格从有时间戳的结构化记录读取。新闻与研究笔记按权限、标的、期间和版本检索，供 RAG 引用。持仓快照缺失就标未核实，来源失败就标检查不完整。日报栏目、新闻范围、检索策略和发送方式留待单独讨论。</p>
+</section>
+<section class="part" id="map"><div class="row"><h2>35 项 L2 的实现条件</h2><a class="jump" href="#overview">回到总览 ↑</a></div>
+<p>14 项有局部操作，13 项可借用组件或模板，8 项缺专门实现。这里评估新版工作台与本地演练，旧版有相近代码并不等于已经接通。未验证任何外部数据源的实时可用性。</p>
+<p class="intro"><b>规则</b>　输入和定义确定后，可用程序验收结果。包括采集、归并、计算、记录与提醒，所需数据仍要落实。<br><b>人判</b>　AI 可查证和整理备选解释，程序可做数值对照，研究者确认因果、假设或取舍。<br><b>局部</b>　已有明确的对应动作，不能据此判定整项已交付。<b>组件</b>　只有可复用部件或方法。<b>待建</b>　缺少专门实现。</p>
+<div class="filters">
+<label>L1<select id="module"><option value="">全部模块</option></select></label>
+<label>交付方式<select id="mode"><option value="">全部</option><option value="规">按规则</option><option value="判">人主判</option></select></label>
+<label>当前基础<select id="basis"><option value="">全部</option><option>局部</option><option>组件</option><option>待建</option></select></label>
+<button type="button" id="reset" class="jump">清除筛选</button>
+<output id="count" aria-live="polite">35 / 35 项</output></div>
+<p hidden id="empty">此组合没有对应项。可清除筛选查看全部功能。</p>
+<section id="module-A" class="l1" data-title="每日更新">
+<div class="lhead"><div class="row"><h3><span class="id">A　</span>每日更新 · 我离开的这段时间，哪些事需要我重新决定？</h3><small>持仓同步 / 异动对比 / 到期提醒</small></div><p>以每个信源的成功检查时间补查，按个人上次确认点展示。复核清单单独标明没查完的来源。</p></div>
+<div class="matrix"><table aria-label="每日更新功能明细"><colgroup><col style="width:15%"><col style="width:25%"><col style="width:32%"><col style="width:28%"></colgroup>
+<thead><tr><th>L2 功能</th><th>现在能复用什么</th><th>要补的底层能力</th><th>首版如何验收</th></tr></thead><tbody>
+<tr data-mode="规" data-basis="局部"><td>组合与自选<small>A1　按规则</small></td><td data-h="当前基础"><span class="tag partial">局部</span>自选、分组与批次名可手工维护。</td><td data-h="底层依赖">统一标的与工具标识，导入组合快照，按账户和批次对账。</td><td data-h="验收动作">同一公司底仓和增量仓可分开跟踪，缺数量时留空。</td></tr>
+<tr data-mode="规" data-basis="组件"><td>资讯速览<small>A2　按规则</small></td><td data-h="当前基础"><span class="tag reuse">组件</span>旧版有新闻查询和简报模板。</td><td data-h="底层依赖">接入获准来源，按原件、转载关系、版本、可用时间合并。AI 可附引用摘要。</td><td data-h="验收动作">一份公告和三篇转载只算一个事件，更正单列。</td></tr>
+<tr data-mode="规" data-basis="待建"><td>社媒动态<small>A3　按规则</small></td><td data-h="当前基础"><span class="tag fresh">待建</span>可贴文字，缺订阅流。</td><td data-h="底层依赖">从获准账号清单增量读取，存作者、原帖、编辑及删除状态。</td><td data-h="验收动作">相同转发不重复提醒，传闻保留未核实标记。</td></tr>
+<tr data-mode="规" data-basis="组件"><td>市场看板<small>A4　按规则</small></td><td data-h="当前基础"><span class="tag reuse">组件</span>有单标的图表和行情适配器。</td><td data-h="底层依赖">对齐指数、板块和自选的完整交易时段，统一币种和价格口径。</td><td data-h="验收动作">未收盘、休市和来源中断分开显示，不把缺值算成零涨跌。</td></tr>
+<tr data-mode="规" data-basis="组件"><td>事件日历<small>A5　按规则</small></td><td data-h="当前基础"><span class="tag reuse">组件</span>旧版有日历模板和加密行业事件接口。</td><td data-h="底层依赖">公司公告及事件源、交易日历、时区转换、改期记录与到期任务。</td><td data-h="验收动作">财报改期，旧提醒撤销并留下更改依据。</td></tr>
+<tr data-mode="判" data-basis="待建"><td>涨跌归因<small>A6　人主判</small></td><td data-h="当前基础"><span class="tag fresh">待建</span>缺少跨市场、板块和事件的联合对照。</td><td data-h="底层依赖">计算相对收益，按公开时点对齐公告，AI 列出可能解释和反证。</td><td data-h="验收动作">收盘后发布的消息不能解释盘中变化，证据不足时保留未知。</td></tr>
+<tr data-mode="规" data-basis="局部"><td>待办复核<small>A7　按规则</small></td><td data-h="当前基础"><span class="tag partial">局部</span>已有确认、延期、补证、重开与到期复盘。</td><td data-h="底层依赖">持久化检查窗口，按用户、条件、证据版本去重，停机后补查。</td><td data-h="验收动作">期间曾触发但已回落只出现一次，已读不会替用户确认。</td></tr>
+</tbody></table></div><div class="src">核对位置 <a href="../src/cagent_os/research/workbench.py">待办与视图</a> <a href="../src/cagent_os/multi_agent/cron_agent.py">旧版简报</a> <a href="../src/cagent_os/plugins/opennews.py">新闻查询</a> <a href="../src/cagent_os/plugins/panews/plugin.py">行业日历</a></div>
+</section>
+<section id="module-B" class="l1" data-title="待研究">
+<div class="lhead"><div class="row"><h3><span class="id">B　</span>待研究 · 这份材料改变了哪条假设？</h3><small>原件提取 / 财报取数 / 估值重算</small></div><p>原件只保存一次。研究、核验和判断按版本引用同一份材料。让个人预测、公司指引、市场共识与实绩各有时间戳。</p></div>
+<div class="matrix"><table aria-label="待研究功能明细"><colgroup><col style="width:15%"><col style="width:25%"><col style="width:32%"><col style="width:28%"></colgroup>
+<thead><tr><th>L2 功能</th><th>现在能复用什么</th><th>要补的底层能力</th><th>首版如何验收</th></tr></thead><tbody>
+<tr data-mode="规" data-basis="局部"><td>稍后读<small>B1　按规则</small></td><td data-h="当前基础"><span class="tag partial">局部</span>可粘贴、分诊、查原句和找回更正前版本。旧版另有网页读取。</td><td data-h="底层依赖">连接链接、摘录、对话投递，分开阅读价值与判断影响。</td><td data-h="验收动作">一篇方法文章可以值得精读，同时不触发任何交易复核。</td></tr>
+<tr data-mode="判" data-basis="组件"><td>行业研究<small>B2　人主判</small></td><td data-h="当前基础"><span class="tag reuse">组件</span>有板块研究方法和检索组件。</td><td data-h="底层依赖">行业分类、产业链关系、供需序列、同业样本及证据索引。</td><td data-h="验收动作">指出谁付款、谁确认收入，并标出缺材料的关系。</td></tr>
+<tr data-mode="判" data-basis="组件"><td>个股研究<small>B3　人主判</small></td><td data-h="当前基础"><span class="tag reuse">组件</span>旧版有美股分析模板，新版可手动立题。</td><td data-h="底层依赖">按公司、工具、计划聚合财报、历史判断和关键驱动。</td><td data-h="验收动作">同一公司两笔计划共用事实，各自显示受影响的假设。</td></tr>
+<tr data-mode="判" data-basis="组件"><td>事件研究<small>B4　人主判</small></td><td data-h="当前基础"><span class="tag reuse">组件</span>已有事件模板和单条原文检索。</td><td data-h="底层依赖">事件时间线、当时预期与对照组，关联受影响的产品或批次。</td><td data-h="验收动作">同一条融资新闻，分别解释原仓和新增仓的影响与缺口。</td></tr>
+<tr data-mode="判" data-basis="组件"><td>商业模式<small>B5　人主判</small></td><td data-h="当前基础"><span class="tag reuse">组件</span>已有研究模板，没有持续更新的业务拆分底稿。</td><td data-h="底层依赖">建立分部、客户、定价、收入确认和现金回收关系，附证据与版本。</td><td data-h="验收动作">未披露的拆分留空，作者能追到每一条业务判断的依据。</td></tr>
+<tr data-mode="规" data-basis="局部"><td>财务分析<small>B6　按规则</small></td><td data-h="当前基础"><span class="tag partial">局部</span>可核 MU 指引中点，另有财报解析和原表核验样例。</td><td data-h="底层依赖">打通原表行列、财季、币种、单位和 GAAP 口径，程序勾稽与复算。</td><td data-h="验收动作">选原件确认字段后核验，免重复录入。混用财季或口径就待补证。</td></tr>
+<tr data-mode="判" data-basis="组件"><td>盈利预测与估值<small>B7　人主判</small></td><td data-h="当前基础"><span class="tag reuse">组件</span>旧版有估值字段和研究模板。</td><td data-h="底层依赖">分离假设、公式和数据，保存预测版本、估值情景、共识来源。</td><td data-h="验收动作">只改一个假设即可重算区间，先前预测不会被实绩覆盖。</td></tr>
+</tbody></table></div><div class="src">核对位置 <a href="../src/cagent_os/plugins/web/plugin.py">原件读取</a> <a href="../src/cagent_os/research/notebook_lookup.py">分诊和原文检索</a> <a href="../src/cagent_os/data_layer/adapters/edgar_adapter.py">财报数据</a> <a href="../src/cagent_os/data_layer/lane2/materializer.py">财报物化</a> <a href="../src/cagent_os/../../skills/us-stock-analysis/SKILL.md">研究模板</a> <a href="../src/cagent_os/research/verify.py">专用核验</a></div>
+</section>
+<section id="module-C" class="l1" data-title="看盘">
+<div class="lhead"><div class="row"><h3><span class="id">C　</span>看盘 · 是发现了候选，还是已有计划命中了条件？</h3><small>多周期计算 / 条件匹配 / 收盘确认</small></div><p>人工看图继续用 TradingView。程序和 Agent 共用独立的有版本行情窗口。共建规则须写明工具、周期、观察时点和失效条件。</p></div>
+<div class="matrix"><table aria-label="看盘功能明细"><colgroup><col style="width:15%"><col style="width:25%"><col style="width:32%"><col style="width:28%"></colgroup>
+<thead><tr><th>L2 功能</th><th>现在能复用什么</th><th>要补的底层能力</th><th>首版如何验收</th></tr></thead><tbody>
+<tr data-mode="规" data-basis="局部"><td>MA / EMA<small>C1　按规则</small></td><td data-h="当前基础"><span class="tag partial">局部</span>可在两个固定样本上算 SMA20 和 EMA20。</td><td data-h="底层依赖">补参数化窗口、历史长度、连续性、复权基准和收盘日历。</td><td data-h="验收动作">按连续两周各自的 MA200 判断重新站回时，至少要 201 根完整周线。</td></tr>
+<tr data-mode="规" data-basis="局部"><td>成交量<small>C2　按规则</small></td><td data-h="当前基础"><span class="tag partial">局部</span>有模拟收盘量和单位。</td><td data-h="底层依赖">对齐量价周期，明确股、币或合约单位，定义放量基准。</td><td data-h="验收动作">盘中量、整周量分开，缺交易量不作零成交处理。</td></tr>
+<tr data-mode="规" data-basis="局部"><td>RSI<small>C3　按规则</small></td><td data-h="当前基础"><span class="tag partial">局部</span>已有 RSI14 和平盘空值处理。</td><td data-h="底层依赖">保存周期、初始化和平滑方法，补历史窗口。</td><td data-h="验收动作">同一窗口重算一致。日线结果不能代替周线。</td></tr>
+<tr data-mode="规" data-basis="局部"><td>MACD<small>C4　按规则</small></td><td data-h="当前基础"><span class="tag partial">局部</span>已有 12 / 26 / 9 计算和信号线。</td><td data-h="底层依赖">统一快慢线参数、柱值口径、预热期和交叉定义。</td><td data-h="验收动作">窗口不足不判断交叉，重算时可查具体输入版本。</td></tr>
+<tr data-mode="规" data-basis="组件"><td>趋势与动能<small>C5　按规则</small></td><td data-h="当前基础"><span class="tag reuse">组件</span>已有单条收盘高于 MA20 的样例，缺计划级多周期组合。</td><td data-h="底层依赖">把趋势、斜率、动能确认拆成版本化规则，各自标明周期和用途。</td><td data-h="验收动作">三日线给出候选时，尚未收盘的周线不会提前确认。</td></tr>
+<tr data-mode="规" data-basis="局部"><td>关键价位<small>C6　按规则</small></td><td data-h="当前基础"><span class="tag partial">局部</span>BTC 归一化周收盘可与个人前高比较。</td><td data-h="底层依赖">存价位来源、确认条件、有效期和回踩状态。</td><td data-h="验收动作">盘中越线、周收确认、随后回落均留痕，不重复提醒。</td></tr>
+<tr data-mode="规" data-basis="待建"><td>相对强弱<small>C7　按规则</small></td><td data-h="当前基础"><span class="tag fresh">待建</span>尚无对齐自选和基准的统一序列。</td><td data-h="底层依赖">指定宽基、行业或同业基准，统一交易窗口、币种和复权。</td><td data-h="验收动作">基准数据缺失时不排名，能解释每个剔除原因。</td></tr>
+</tbody></table></div><div class="src">核对位置 <a href="../src/cagent_os/research/market_store.py">行情存储</a> <a href="../src/cagent_os/research/market_indicators.py">指标算法</a> <a href="../src/cagent_os/research/market_tools.py">Agent 行情工具</a> <a href="../src/cagent_os/research/market_replay.py">信号回放</a> <a href="../src/cagent_os/research/verify.py">专用核验</a></div>
+</section>
+<section id="module-D" class="l1" data-title="投资决策">
+<div class="lhead"><div class="row"><h3><span class="id">D　</span>投资决策 · 这一笔到底在交易什么？</h3><small>最多三项变化 / 最强反证 / 假设与失效条件</small></div><p>同一张判断卡引用事前证据、交易工具、周期、批次和期限。效率模式可先看 AI，独立模式先封存本人初判，记录是否看过 AI 建议。</p></div>
+<div class="matrix"><table aria-label="投资决策功能明细"><colgroup><col style="width:15%"><col style="width:25%"><col style="width:32%"><col style="width:28%"></colgroup>
+<thead><tr><th>L2 功能</th><th>现在能复用什么</th><th>要补的底层能力</th><th>首版如何验收</th></tr></thead><tbody>
+<tr data-mode="判" data-basis="局部"><td>确定性<small>D1　人主判</small></td><td data-h="当前基础"><span class="tag partial">局部</span>判断卡能记录假设、反证和引用。</td><td data-h="底层依赖">分别存支持、反证、来源独立性、未做检查和待验证问题。</td><td data-h="验收动作">冲突证据并列。检查未运行时，明确标为未检查。</td></tr>
+<tr data-mode="判" data-basis="组件"><td>安全边际<small>D2　人主判</small></td><td data-h="当前基础"><span class="tag reuse">组件</span>有报价与估值相关字段，缺经本人确认的估值基线。</td><td data-h="底层依赖">同一工具、币种与时点的现价和保守估值区间，保存假设来源。</td><td data-h="验收动作">切换估值假设能看到差距变化，不能把 AI 估计当已知事实。</td></tr>
+<tr data-mode="规" data-basis="待建"><td>计划盈亏比<small>D3　按规则</small></td><td data-h="当前基础"><span class="tag fresh">待建</span>判断卡缺少结构化目标、风险和成本输入。</td><td data-h="底层依赖">按指定方向和入场、目标、失效价及费用重算预设情景。</td><td data-h="验收动作">缺一项输入或预计损失非正时不输出比值，与实际收益分开。</td></tr>
+<tr data-mode="判" data-basis="组件"><td>择时与持有期<small>D4　人主判</small></td><td data-h="当前基础"><span class="tag reuse">组件</span>可以填写回看日期，尚不能分别跟踪入场期和持有期。</td><td data-h="底层依赖">保存入场周期、确认周期、催化剂、期限与到期动作。</td><td data-h="验收动作">入场条件过期后转回看，未发生的催化剂不推定为兑现。</td></tr>
+<tr data-mode="判" data-basis="组件"><td>仓位管理<small>D5　人主判</small></td><td data-h="当前基础"><span class="tag reuse">组件</span>有批次、模拟数量和旧版仓位字段。</td><td data-h="底层依赖">本人确定风险预算，程序按敞口、现金、相关性和情景损失试算。</td><td data-h="验收动作">增加一笔计划后可看组合变化，底仓未知时不展示确定上限。</td></tr>
+<tr data-mode="判" data-basis="待建"><td>机会成本<small>D6　人主判</small></td><td data-h="当前基础"><span class="tag fresh">待建</span>未冻结替代选择和比较窗口。</td><td data-h="底层依赖">确认继续持有、换仓、现金等方案和共同基准，锁定当时可选项。</td><td data-h="验收动作">到期只比较事前登记方案，不事后挑表现最好的替代品。</td></tr>
+</tbody></table></div><div class="src">核对位置 <a href="../src/cagent_os/research/notebook.py">判断与原件</a> <a href="../src/cagent_os/schemas/skill_io.py">旧版研究字段</a> <a href="../src/cagent_os/memory/contradiction.py">反证检测</a> <a href="../src/cagent_os/research/service.py">会话接续</a></div>
+</section>
+<section id="module-E" class="l1" data-title="执行与持仓">
+<div class="lhead"><div class="row"><h3><span class="id">E　</span>执行与持仓 · 计划、实际动作和持有状态是否一致？</h3><small>成交对账 / 分批记录 / 复核条件跟踪</small></div><p>先做只读导入、手动核对和条件提醒。计划、本人自报、成交回报、撤销和持仓分开存。真实交易执行不在评估范围。</p></div>
+<div class="matrix"><table aria-label="执行与持仓功能明细"><colgroup><col style="width:15%"><col style="width:25%"><col style="width:32%"><col style="width:28%"></colgroup>
+<thead><tr><th>L2 功能</th><th>现在能复用什么</th><th>要补的底层能力</th><th>首版如何验收</th></tr></thead><tbody>
+<tr data-mode="规" data-basis="局部"><td>建仓<small>E1　按规则</small></td><td data-h="当前基础"><span class="tag partial">局部</span>仅 MU 整股买入演练，计划与成交分开。</td><td data-h="底层依赖">增加账户、工具、方向、成交回报、费用及期初快照。</td><td data-h="验收动作">计划 10、成交 4、撤销 6，仅已核的 4 股进入该批次。</td></tr>
+<tr data-mode="规" data-basis="组件"><td>加减仓<small>E2　按规则</small></td><td data-h="当前基础"><span class="tag reuse">组件</span>能记录模拟分批买入，尚无减仓批次匹配。</td><td data-h="底层依赖">按成交编号去重，明确卖出匹配批次，处理更正和公司行动。</td><td data-h="验收动作">只减增量仓，底仓数量及复核条件保持不变。</td></tr>
+<tr data-mode="规" data-basis="待建"><td>止盈止损<small>E3　按规则</small></td><td data-h="当前基础"><span class="tag fresh">待建</span>暂无独立的退出条件跟踪。</td><td data-h="底层依赖">按计划登记触发价、确认周期、有效期和持仓余量，触发后进入待办。</td><td data-h="验收动作">触线不写成交。没有回报时仓位保持原值。</td></tr>
+<tr data-mode="判" data-basis="局部"><td>操作依据<small>E4　人主判</small></td><td data-h="当前基础"><span class="tag partial">局部</span>可由模拟计划回查判断卡及其原件版本。</td><td data-h="底层依赖">单独保留执行时理由，绑定决定版本和实际动作。</td><td data-h="验收动作">补录实际动作时，区分原计划与临时改变的理由。</td></tr>
+</tbody></table></div><div class="src">核对位置 <a href="../src/cagent_os/research/paper_ledger.py">模拟成交</a> <a href="../src/cagent_os/research/notebook.py">判断与原件</a> <a href="../src/cagent_os/research/desk_store.py">批次与自选</a></div>
+</section>
+<section id="module-F" class="l1" data-title="复盘与迭代">
+<div class="lhead"><div class="row"><h3><span class="id">F　</span>复盘与迭代 · 结果来自研究、市场、时机还是执行？</h3><small>基准对比 / 提出规则改动 / 样本外验证</small></div><p>先锁定事前假设、执行与基准。程序重算，AI 找偏差和反例，规则改动在独立窗口验证并由本人批准。</p></div>
+<div class="matrix"><table aria-label="复盘与迭代功能明细"><colgroup><col style="width:15%"><col style="width:25%"><col style="width:32%"><col style="width:28%"></colgroup>
+<thead><tr><th>L2 功能</th><th>现在能复用什么</th><th>要补的底层能力</th><th>首版如何验收</th></tr></thead><tbody>
+<tr data-mode="判" data-basis="待建"><td>绩效归因<small>F1　人主判</small></td><td data-h="当前基础"><span class="tag fresh">待建</span>现有手写复盘与筛选回放没有收益分解。</td><td data-h="底层依赖">持仓时序、现金流、费用、分红拆股、汇率与基准，先算贡献再解释。</td><td data-h="验收动作">各项贡献能与净值变化核对，无法解释的残差留给本人。</td></tr>
+<tr data-mode="规" data-basis="局部"><td>执行偏差<small>F2　按规则</small></td><td data-h="当前基础"><span class="tag partial">局部</span>能对照模拟计划、成交、撤销和剩余数量。</td><td data-h="底层依赖">锁定计划价、时点、数量、成交均价与成本，区分偏差类型。</td><td data-h="验收动作">计划 10 股仅成交 4 股，数量偏差和价格偏差分开。</td></tr>
+<tr data-mode="规" data-basis="局部"><td>未成交<small>F3　按规则</small></td><td data-h="当前基础"><span class="tag partial">局部</span>已有取消余量、等待与放弃记录。</td><td data-h="底层依赖">保留主动跳过、未触发、条件失效、部分成交等不同原因和期限。</td><td data-h="验收动作">未成交也可回看，不能计入实际收益。</td></tr>
+<tr data-mode="规" data-basis="待建"><td>持有与卖出对照<small>F4　按规则</small></td><td data-h="当前基础"><span class="tag fresh">待建</span>没有卖出路径与事前锁定的比较基准。</td><td data-h="底层依赖">固定比较日、退出规则、现金收益、成本与后续价格路径。</td><td data-h="验收动作">对照两条同期限路径，模拟结果与实际账户分开。</td></tr>
+</tbody></table></div><div class="src">核对位置 <a href="../src/cagent_os/research/market_replay.py">信号回放</a> <a href="../src/cagent_os/research/notebook.py">判断与原件</a> <a href="../src/cagent_os/research/paper_ledger.py">模拟成交</a> <a href="../src/cagent_os/research/store.py">研究存储</a></div>
+</section></section>
+<section class="part" id="arch">
+<div class="row"><h2>六个模块共用的七项底层能力</h2><a class="jump" href="#overview">回到总览 ↑</a></div>
+<p>建议保留单个应用，按能力划分接口。L1 描述投研环节，L2 描述用户要完成的动作。下面的能力跨模块复用，暂时无需为每项单独拆服务。</p>
+<div class="path"><b>新闻 / 披露 / 收盘</b><span>→</span><b>证据与版本</b><span>→</span><b>个人基线与预期差</b><span>→</span><b>复核 / 静默 / 待补证</b><span>→</span><b>本人决定</b></div>
+<div class="stack"><div class="layer"><div><span class="id">01　A1 · C1–7 · D4–6 · E1–4</span><h3>标的、组合与计划</h3><p>同一代码允许不同工具、周期、用途和批次。</p></div><div><b>现有基础</b>　自选分组、批次名和私有事项<p>补公司与证券、现货与合约映射。持仓快照保留账户、成本、币种、数量和核对时间。每条个人计划另存入场周期、验证周期、判断版本、触发和失效条件。</p><div class="src">核对位置 <a href="../src/cagent_os/research/desk_store.py">批次与自选</a> <a href="../src/cagent_os/research/contracts.py">个人规则契约</a> <a href="../src/cagent_os/research/paper_ledger.py">模拟成交</a></div></div></div>
+<div class="layer"><div><span class="id">02　A1–7 · B1–4 · C1–7</span><h3>来源与检查进度</h3><p>两个时间分别记录“数据查到哪”和“人确认到哪”。</p></div><div><b>现有基础</b>　工作台已保存阅读确认点，旧版有简报、网页与新闻工具<p>按来源维护最近成功时间、覆盖区间、异常与补查任务。采集停机按窗口重放，无法补齐的来源必须列缺口。持仓、行情、公告和社媒分别确认接入范围。</p><div class="src">核对位置 <a href="../src/cagent_os/multi_agent/cron_agent.py">旧版简报</a> <a href="../src/cagent_os/interfaces/http/app.py">旧版调度</a> <a href="../src/cagent_os/plugins/web/plugin.py">原件读取</a> <a href="../src/cagent_os/plugins/opennews.py">新闻查询</a></div></div></div>
+<div class="layer"><div><span class="id">03　B1–7 · C1–7 · D1–6 · F1–4</span><h3>证据与时序存储</h3><p>所有输入可回答“当时已经知道了吗”。</p></div><div><b>现有基础</b>　研究库保存版本和回执，行情库支持同一期追加更正<p>沿用研究库保存事项、判断和权限。单独保存原件、行列位置与内容指纹。行情库从临时固定样本扩展到持久多市场历史。区分业务期间、发布时间、收到时间、可用时间与修订号。</p><div class="src">核对位置 <a href="../src/cagent_os/research/store.py">研究存储</a> <a href="../src/cagent_os/research/market_store.py">行情存储</a> <a href="../src/cagent_os/research/notebook.py">判断与原件</a> <a href="../src/cagent_os/data_layer/adapters/edgar_adapter.py">财报数据</a></div></div></div>
+<div class="layer"><div><span class="id">04　B6–7 · C1–7 · D2–6 · F1–4</span><h3>规则、指标与估值</h3><p>相同输入、参数和版本应能重算出相同结果。</p></div><div><b>现有基础</b>　已有指标函数、财报核验和按可见时点回放<p>把单一规则改为可注册模块。每条规则交付适用工具、输入窗口、参数、确认时点、过期条件、正反例和缺数据样例。估值假设由本人确认，公式由程序复算。</p><div class="src">核对位置 <a href="../src/cagent_os/research/verify.py">专用核验</a> <a href="../src/cagent_os/research/market_indicators.py">指标算法</a> <a href="../src/cagent_os/research/market_replay.py">信号回放</a> <a href="../src/cagent_os/plugins/registry.py">工具注册</a></div></div></div>
+<div class="layer"><div><span class="id">05　A7 · B1–7 · C5–7 · D1–6 · E4</span><h3>研究记忆与变化识别</h3><p>把同一条事实与每个人自己的预期逐一比较。</p></div><div><b>现有基础</b>　已有个人任务、独立判断、版本引用与专用提醒<p>建立统一事件，携带来源、对象、当时可见版本和检查状态。按人匹配基线、批次和规则。新候选进待研究，计划触发进今日复核，重复或无影响静默，缺字段待补证。</p><div class="src">核对位置 <a href="../src/cagent_os/research/service.py">会话接续</a> <a href="../src/cagent_os/research/workbench.py">待办与视图</a> <a href="../src/cagent_os/research/notebook.py">判断与原件</a> <a href="../src/cagent_os/research/verify.py">专用核验</a></div></div></div>
+<div class="layer"><div><span class="id">06　A2–3 · A6 · B1–7 · D1–6 · F1</span><h3>Agent、权限与协作</h3><p>AI 拿到经授权的证据，个人判断和仓位默认私有。</p></div><div><b>现有基础</b>　有 Agent 运行时、工具注册、受限行情工具和演练身份<p>让工作台、对话和策略调用同一套受限查询。AI 给出处与反证草稿，独立模式先存本人初判。共享时显式选择证据版本。给策略维护人可独立运行的策略样例、接口约定和回归数据。</p><div class="src">核对位置 <a href="../src/cagent_os/agents/run_engine.py">Agent 执行</a> <a href="../src/cagent_os/research/market_tools.py">Agent 行情工具</a> <a href="../src/cagent_os/plugins/registry.py">工具注册</a> <a href="../src/cagent_os/research/notebook_lookup.py">分诊和原文检索</a> <a href="../src/cagent_os/memory/contradiction.py">反证检测</a></div></div></div>
+<div class="layer"><div><span class="id">07　A1 · A7 · D4–6 · E1–4 · F1–4</span><h3>执行、反馈与评测</h3><p>实际发生、假如持有、事后重算三种结果分账。</p></div><div><b>现有基础</b>　已有模拟买入、更正回放、到期判断卡<p>计划与真实回报分开，按批次重建仓位。条件触发回今日，未成交也进入复盘。收益实验单独冻结历史成分、基准与成本。新规则并行跑，经过样本外验证和本人确认才能替换旧规则。</p><div class="src">核对位置 <a href="../src/cagent_os/research/paper_ledger.py">模拟成交</a> <a href="../src/cagent_os/research/market_replay.py">信号回放</a> <a href="../src/cagent_os/research/notebook.py">判断与原件</a> <a href="../src/cagent_os/research/store.py">研究存储</a></div></div></div></div>
+<h3 style="margin-top:18px">三处应优先验证的连接</h3>
+<div class="warning"><b>行情窗口</b>　FinSkill 的 K 线请求缺完整起止时间和周期，旧 AKShare 日线适配路径在过滤后只取最后一行。多周期策略要先验证整段行情，不能拿单点代替窗口。<div class="src">核对位置 <a href="../src/cagent_os/data_layer/adapters/fin_skill_adapter.py">K 线参数</a> <a href="../src/cagent_os/data_layer/adapters/akshare_stock_adapter.py">单行行情</a> <a href="../src/cagent_os/research/market_store.py">行情存储</a></div></div>
+<div class="warning"><b>确认检查确实运行</b>　旧金融插件向反证检查传空模型时，检测器跳过并返回空列表。应区分未运行、检查失败和已检查未发现。<div class="src">核对位置 <a href="../src/cagent_os/plugins/financial/plugin.py">金融插件</a> <a href="../src/cagent_os/memory/contradiction.py">反证检测</a></div></div>
+<div class="warning"><b>统一证据入口</b>　收件箱原文、结构化补证、行情快照目前走不同路径。需要让一条新材料先关联原件版本，再带着提取字段交给人核对，避免二次抄录。<div class="src">核对位置 <a href="../src/cagent_os/research/notebook_lookup.py">分诊和原文检索</a> <a href="../src/cagent_os/interfaces/http/static/workbench/app.js">补证入口</a> <a href="../src/cagent_os/interfaces/http/static/workbench/market.js">筛选入口</a> <a href="../src/cagent_os/research/verify.py">专用核验</a></div></div>
+<h3 style="margin-top:18px">两条反馈路径要单独验收</h3>
+<ol><li><b>执行与持仓 → 每日更新</b>　成交、退出或条件过期改变后续检查范围。新条件命中时只唤醒受影响的计划，重复投递不重复提醒。</li>
+<li><b>复盘与迭代 → 决策规则</b>　AI 提出修订候选，保留旧版和反例。用独立样本比较后由本人确认，新版从约定日期生效，不改历史判断。</li></ol>
+</section>
+<section class="part" id="check"><div class="row"><h2>首轮验收 · 两天没有打开 Cagent</h2><a class="jump" href="#overview">回到总览 ↑</a></div>
+<p>建议先接一份自有持仓或自选清单、一组获准行情和一份官方披露。用同一个时间窗口交叉核对三条输入路径。原有合成样例继续用于回归，另用有出处的历史快照验证可用性。</p>
+<ol>
+<li><b>每日更新</b>　先报哪些持仓需要本人看、什么已经过去、什么还在等、哪些来源没查完。自选未持有、底仓、增量仓分别处理。数据不全时不能宣称无变化。</li>
+<li><b>待研究</b>　同一份 MU 披露只录入一次。AI 标出财季、口径、上下限和原表位置，本人确认后由程序算中点，分别比较两人的阈值。原件更正时能指出受影响的旧判断。</li>
+<li><b>看盘</b>　策略维护人交付一条明确周期的策略和正反例。另一人独立跑出相同结果。对尚未收盘、曾触发随后回落、停机期间漏查三种情形，系统给出不同状态。</li>
+<li><b>决定与反馈</b>　首屏最多呈现三项关键变化，附最强反证和失效条件。决定等待后记下何时复查，新证据或时限到来时自动回到原事项，保留当时的证据与判断。</li>
+</ol>
+<p class="intro">产品验收看相同窗口内的人工分钟数、漏掉的关键事件、重复或错误提醒、可查回原件的条数。由两人独立列出应发现的事件，再与系统对照。先记录基线，再定目标。</p>
+</section>
+<div class="foot"><span>本地工作区 ebcb1fa5ae09 ＋ 未提交改动 · 代码与记录审阅</span><a href="CAGENTOS_2_PRODUCT_MAP.md">产品地图</a><a href="CAGENTOS_2_DATA_AND_AGENT_DESIGN.md">数据与 Agent 设计</a><a href="CAGENTOS_2_PHASE2B_LOG.md">演练范围</a><a href="CAGENTOS_2_WORKFLOW_GUIDE.html#roadmap">历史路线图</a></div>
+</main>
+<script>
+const q = s=>document.querySelector(s);
+const groups = [...document.querySelectorAll('.l1')];
+const fields = ['module','mode','basis'].map(k=>document.getElementById(k));
+for (const g of groups) fields[0].add(new Option(g.dataset.title,g.id));
+function filterRows(){
+  const [module,mode,basis]=fields.map(f=>f.value);
+  let total=0;
+  for(const g of groups){
+    let size=0;
+    for(const row of g.querySelectorAll('tbody tr')){
+      row.hidden=!!((module && module!==g.id)||(mode && mode!==row.dataset.mode)||(basis && basis!==row.dataset.basis));
+      if(!row.hidden)size++;
+    }
+    g.hidden=!size;
+    total+=size;
+  }
+  q('#count').textContent=total+' / 35 项';
+  q('#empty').hidden=!!total;
+}
+function reset(){fields.forEach(f=>f.value='');filterRows();}
+fields.forEach(f=>f.addEventListener('change',filterRows));
+q('#reset').addEventListener('click',reset);
+document.querySelectorAll('.summary a').forEach(a=>a.addEventListener('click',reset));
+filterRows();
+</script></body></html>

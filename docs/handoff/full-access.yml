@@ -1,0 +1,19 @@
+# Explicit opt-in for file delivery. Applied after headless.yml.
+- id: agent-default-model
+  config:
+    provider: deepseek-account
+    model: deepseek-flash
+    reasoningEffort: max
+- id: llm-deepseek-account
+  config:
+    thinking: enabled
+    reasoningEffort: max
+    maxTokens: 16000
+- id: tool-fs
+  disabled: false
+- id: tool-fs-search
+  disabled: false
+- id: tool-bash
+  disabled: false
+- id: tool-jobs
+  disabled: false

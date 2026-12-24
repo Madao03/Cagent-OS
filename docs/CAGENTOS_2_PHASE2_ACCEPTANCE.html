@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CagentOS 2.0 · 独立复测与个人工作台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7f4;color:#163631;font:15px/1.72 -apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif}
+main{width:min(1130px,92%);margin:auto;padding:24px 0 46px}header,nav{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header{border-bottom:1px solid #c9d7cf;padding-bottom:16px}header b{font-size:22px}header span,small{color:#657a70;font-size:13px}
+h1,h2,h3,p,figure{margin:0}h1{font-size:clamp(28px,3.5vw,44px);letter-spacing:-1px;line-height:1.3;margin:30px 0 8px}h2{font-size:23px;margin:28px 0 13px}h3{font-size:17px;margin-bottom:6px}
+p{color:#435c54}a,summary{color:#096953;cursor:pointer;font-weight:550;text-underline-offset:4px}
+.nums{background:#113d36;display:grid;grid-template-columns:repeat(4,1fr);color:#d7e9e1;padding:22px 0;margin:22px 0;border-radius:14px}
+.nums div{border-right:1px solid #42645c;padding-inline:25px;font-size:13px}.nums div:last-child{border:0}
+.nums b{display:block;color:#fff;font:600 clamp(24px,2.4vw,34px)/1.35 ui-monospace,monospace;margin-bottom:3px}
+.nums div:first-child b{color:#a2efc9}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+article,details{background:white;border:1px solid #dae3df;padding:18px 22px;border-radius:12px;font-size:14px;min-width:0}details{margin-top:14px}details[open] summary{margin-bottom:14px}
+nav{justify-content:start}nav a{font-size:14px}
+.steps{padding:6px 22px}section.row{display:grid;grid-template-columns:26px 1fr 2.4fr;gap:12px;align-items:baseline;padding:13px 0}section.row+section{border-top:1px solid #e1ebe6}.row span{font:13px ui-monospace,monospace;color:#127b60}
+img{display:block;max-width:100%;border:1px solid #d5dfda;border-radius:10px;background:#eef3f0}.shots{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:795px;margin:auto}.shots img{width:100%}
+code{background:#eaf0ea;padding:2px 5px;border-radius:5px;font-size:13px;overflow-wrap:anywhere}
+figcaption{margin:10px 0 0;color:#566e65;font-size:13px}footer{margin-top:22px;font-size:13px;color:#67796f}
+@media(max-width:690px){main{padding-top:16px}header b{font-size:18px}header{gap:6px}.grid{grid-template-columns:1fr}.nums{grid-template-columns:1fr 1fr;gap:14px 0;padding:16px 0}.nums div{padding-inline:15px}.nums div:nth-child(2){border:0}article,details{padding:14px}.steps{padding:4px 15px}section.row{grid-template-columns:25px 1fr;gap:5px}.row p{grid-column:2}.shots{grid-template-columns:1fr}.shots img{max-width:390px}}
+</style>
+<main>
+<header><b>CagentOS 2.0</b><span>第二阶段 · 个人投研工作台　/　本地模拟验收</span></header>
+<h1>上次在等的事，后来怎么样了？</h1>
+<p>打开工作台，先区分曾经触发的条件、现在能看到的事实，以及最近一次检查还缺什么。切换窗口或研究者后，分别恢复各自的进度。</p>
+<div class="nums"><div><b>279</b>离线测试通过</div><div><b>16 / 16</b>独立验收 · 连续三轮</div><div><b>0 / 0</b>失败 / 跳过</div><div><b>41</b>外部测试未运行</div></div>
+<nav><a href="#demo">打开方式</a><a href="#preview">看工作台</a><a href="#audit">六组修复</a><a href="CAGENTOS_2_PHASE2_LOG.md">开发记录 ↗</a></nav>
+<h2 id="demo">在 Mac 上试一轮</h2>
+<div class="grid">
+<article><h3>01　打开研究者甲的工作台</h3><p>在仓库中双击 <code>scripts/open_workbench.command</code>。程序只监听本机回环地址。按 Ctrl+C 停止，下次双击沿用同一演练库。研究事项使用模拟数据，内嵌行情由 TradingView 提供。</p></article>
+<article><h3>02　切换批次，再切换身份</h3><p>在自选池的 MU 下点“选择批次”，选增量仓，补入非 GAAP 指引 58%–60%。甲的中点 59% 没有跌破 58%。换到乙，只看乙的底仓，同一中点已跌破 59.5%。</p></article>
+</div>
+<h2 id="preview">今日工作台 · 内嵌行情看板</h2>
+<figure><span><span>历史示意 · 今日工作台右侧直接显示 BTC 美元现货周线</span>（旧版）</span>
+<figcaption>打开工作台自动加载当前市场代码的 TradingView 图表。切换事项联动换图，点“收起”即可卸载。图表仅供查看，模拟核验与外部报价分开。</figcaption></figure>
+<details><summary>自选池与手机首屏</summary>
+<p><span>手机首屏截图 ↗（旧版）</span>　切换左侧标的或看板顶部的代码，图表随之更新。美股行情可能延迟。</p>
+<span><span>历史示意 · 自选池左侧选中美光，右侧显示日线和延迟标志</span>（旧版）</span></details>
+<h2>原始验收快照 · 本地核验</h2>
+<figure><span><span>历史示意 · 工作台桌面实测截图，左侧待办，右侧 BTC 周收与最新价对照</span>（旧版）</span>
+<figcaption>BTC 正式周收 101 触发复核，之后的现货观察值为 97。最近一次检查只拿到合约数据，缺口独立显示。同一事项可以同时待复核和待补证。</figcaption></figure>
+<details><summary>查看手机尺寸的列表与详情</summary><div class="shots"><span>历史示意 · 今日优先事项列表</span><span>历史示意 · 周线详情</span></div></details>
+<details><summary>对照官网首页与工作台的亮暗主题</summary>
+<p><span>首页亮色（旧版）</span>　<span>首页暗色（旧版）</span>　<span>工作台亮色（旧版）</span>　<span>工作台暗色（旧版）</span>　<span>手机暗色详情（旧版）</span></p></details>
+<h2 id="audit">第一阶段 · 独立复测</h2>
+<p>先对照原报告复现 11 项失败。修复后合并回归 248 项通过，随后开发工作台并追加边界回归。最终仓内 263 项与外部独立 16 项合跑，无失败或跳过。</p>
+<article class="steps">
+<section class="row"><span>01</span><b>旧材料与新观察</b><p>旧盘中记录不能覆盖正式收盘。最新观察取实际观察时间，同一时点异值明确报告冲突。</p></section>
+<section class="row"><span>02</span><b>主体与财期</b><p>核对响应中的真实标的、财年、财季、覆盖日期和单位。缺少关键字段保留缺口。</p></section>
+<section class="row"><span>03</span><b>同一披露的冲突行</b><p>同值可合并，等优先级异值保留原行并阻断取值。交换行序不改变裁决，正式修订可替换旧版。</p></section>
+<section class="row"><span>04</span><b>超时仍有回包</b><p>按单调时钟和提交期限验收。阻塞、延迟清理与事务即将提交时超时均不得新增提醒。</p></section>
+<section class="row"><span>05</span><b>缺少模型结束标志</b><p>同步与流式统一记为部分结果。未完成的正文和工具调用都不交付。</p></section>
+<section class="row"><span>06</span><b>版本和回放截止点</b><p>区分事项版本与有效交付版本。命令行与 HTTP 按相同截止时点选择历史版本。</p></section>
+</article>
+<h2>第二阶段 · 验收边界</h2>
+<div class="grid">
+<article><h3>浏览器与断线恢复</h3><p>本机 Chrome 覆盖两人切换、同名批次、延期、确认、补证、独立判断、自选管理和手动课题。创建、启动、提交的首个响应分别丢失，重发使用原请求编号。检查宽度 320、390、768、1280 及 1440 像素。</p></article>
+<article><h3>数据与使用范围</h3><p>现有小鹏历史样例独立重算 21/21 字段、6/6 案例通过。行情看板由浏览器联网显示，后台核验只使用本地证据。数值规则限 MU 与 BTC，其他标的支持手动研究。未连接真实账户、付费模型或交易服务。</p></article>
+</div>
+<footer>本地工作区 · 基线 ebcb1fa5ae09 加未提交改动　·　独立文件校验一致，原 534 条断言保持不变。<br>此页为验收快照。实际处置请在工作台内进行。</footer>
+</main>
+</html>

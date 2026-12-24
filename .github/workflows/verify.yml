@@ -1,0 +1,54 @@
+name: Workbench verification
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install isolated dependencies
+        run: |
+          sh dev/setup.sh
+          npm ci --prefix dev --ignore-scripts --no-audit --no-fund
+          google-chrome --version
+      - name: Verify repository and API
+        run: |
+          .venv/bin/python -IB scripts/check_release.py
+          .venv/bin/python -IB scripts/check_docs.py
+          .venv/bin/python -IB scripts/check_ci.py
+          .venv/bin/python -IB scripts/dev.py check
+          .venv/bin/python -IB scripts/dev.py contract
+          .venv/bin/python -IB scripts/test_dev_tools.py
+          .venv/bin/python -IB scripts/test_check_docs.py
+          .venv/bin/python -IB scripts/test_dsh_handoff.py
+      - name: Check API changes since PR base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          .venv/bin/python -IB scripts/dev.py impact --base "$BASE_SHA"
+          if git cat-file -e "$BASE_SHA:docs/coengineering/openapi.json" 2>/dev/null; then
+            git diff "$BASE_SHA" HEAD --stat -- docs/coengineering/openapi.json
+          fi
+      - name: Full offline suite
+        run: .venv/bin/python -IB scripts/test_phase1_offline.py tests
+      - name: Module and browser regression
+        run: .venv/bin/python -IB scripts/dev.py test all --ui
+      - name: Isolated restore exercise
+        run: .venv/bin/python -IB deploy/dual/test_preflight.py -v

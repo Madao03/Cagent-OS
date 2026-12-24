@@ -1,0 +1,39 @@
+/* Simulated quantities belong to one judgment card. */
+.paper-ledger {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+.paper-heading, .paper-fills li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.paper-heading .link { min-height: 30px; }
+.paper-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+  gap: 1px;
+  margin: 8px 0;
+  padding: 1px;
+  background: var(--rule);
+}
+.paper-totals > div { padding: 7px 8px; background: var(--paper-raised); }
+.paper-totals dt { font-size: 12px; color: var(--ink-2); }
+.paper-totals dd {
+  margin: 0;
+  font: 600 14px/1.55 var(--font-mono);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.paper-average { display: block; overflow-wrap: anywhere; }
+.paper-fills { margin-top: 10px; font-size: 13px; }
+.paper-fills ol { max-height: 160px; overflow: auto; padding: 0; margin-top: 8px; }
+.paper-fills li { padding-block: 7px; border-top: 1px solid var(--rule-soft); overflow-wrap: anywhere; }
+.paper-fills small { display: block; }
+.paper-fills li span:last-child { font-family: var(--font-mono); }
+@media (max-width: 445px) {
+  .paper-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

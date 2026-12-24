@@ -1,0 +1,6 @@
+{
+  "name": "cagent-workbench-browser-tests",
+  "private": true,
+  "description": "Chrome tests for the dual workbench",
+  "devDependencies": {"playwright": "1.62.1"}
+}

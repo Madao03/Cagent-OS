@@ -1,0 +1,46 @@
+# Historical main site only. See docs/coengineering/OPERATIONS.md for v2.1.
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      - LLM_PROVIDER=${LLM_PROVIDER:-deepseek}
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
+      - DEFAULT_MODEL_ALIAS=${DEFAULT_MODEL_ALIAS:-deepseek-flash}
+      - SQLITE_DATA_DIR=/app/data
+      - CONVERSATION_DB_PATH=/app/data/conversations.db
+      - MEMORY_DB_PATH=/app/data/memory.db
+      - TRACE_DB_PATH=/app/data/trace.db
+      - MCP_SERVERS_CONFIG=/app/config/mcp_servers.json
+      - API_HOST=0.0.0.0
+      - API_PORT=8000
+      - DEBUG=${DEBUG:-false}
+    volumes:
+      - ./data:/app/data
+      - ./config:/app/config
+      - ./knowledge:/app/knowledge
+    restart: unless-stopped
+
+  # PostgreSQL — stage 1+ for user/auth/session persistence
+  # postgres:
+  #   image: postgres:16
+  #   environment:
+  #     POSTGRES_USER: example_user
+  #     POSTGRES_PASSWORD: ${DB_PASSWORD}
+  #     POSTGRES_DB: cagent_os
+  #   volumes:
+  #     - pgdata:/var/lib/postgresql/data
+  #   ports:
+  #     - "5432:5432"
+  #
+  # Redis — stage 1+ for task queue / rate limiting
+  # redis:
+  #   image: redis:alpine
+  #   ports:
+  #     - "6379:6379"
+
+# volumes:
+#   pgdata:

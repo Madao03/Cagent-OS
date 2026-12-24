@@ -1,0 +1,80 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Env
+.env
+.env.local
+*.env
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local data
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Knowledge & personal notes (not for open source)
+knowledge/
+
+# Logs
+logs/
+temp/
+evaluation/results/
+evaluation/responses/
+
+# Debug / temp scripts
+_check_*.py
+_facts_output.txt
+
+# Duplicate frontend assets (served from static/ instead)
+cagentos-frontend/
+
+# Data backups
+data-backup-*/
+
+# v2.1 private state, dependencies and local evidence
+.venv/
+.venv-*/
+node_modules/
+.env.*
+!.env.example
+!deploy/.env.production.example
+.cagent-dev.toml
+*.sqlite-*
+*.db-*
+*.sqlite3-*
+*.pem
+*.p12
+*.key
+*.bundle
+/var/
+/dist/
+/build/
+/coverage/
+/artifacts/
+/playwright-report/
+/test-results/
+# Generated market data is maintained per installation.
+src/cagent_os/interfaces/http/static/workbench/*-index.json
+# Private task bundles and application-generated evidence
+*.sqlite-journal
+*.sqlite3-journal
+*.db-journal
+*.log
+*.har
+*.trace
+.DS_Store

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CagentOS 2.0 · 双人内测与建设路线图</title>
+<link rel="stylesheet" href="../src/cagent_os/interfaces/http/static/paper/theme.css">
+<script src="../src/cagent_os/interfaces/http/static/paper/theme.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.65 var(--font-display)}header,main,footer{max-width:1168px;margin:auto;padding:0 4%}header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{padding-block:18px;border-bottom:1px solid var(--rule)}header b{font-size:21px;letter-spacing:-.8px}a{color:inherit;text-decoration:underline;text-underline-offset:5px;text-decoration-color:var(--rule)}a:hover,.tag{color:var(--flag)}.tag,small,.num{font:600 12px/1.6 var(--font-mono);letter-spacing:.04em}small{color:var(--ink-2)}.hero{padding:48px 0 26px}h1{font-size:clamp(27px,4vw,42px);margin:8px 0 12px;letter-spacing:-.04em;line-height:1.28}p{margin:6px 0;color:var(--ink-2)}h2{font-size:24px;line-height:1.35;margin:10px 0 16px}h3{font-size:15px;margin:12px 0 4px}.views{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--rule);margin-bottom:28px}.views>div{padding:16px;border-right:1px solid var(--rule);background:var(--paper-raised)}.views>div:last-child{border:0}.views b{display:block}.views p{font-size:13px;margin-bottom:0}.path{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:10px 0 25px}#plan{display:grid;grid-template-columns:245px 1fr;gap:26px}nav{display:grid;align-content:start;gap:6px}nav a{display:block;text-decoration:none;padding:13px 16px;border-left:3px solid transparent;background:var(--paper-sunk)}nav a:hover{border-color:var(--flag)}nav a[aria-current]{color:var(--paper);background:var(--ink);border-color:var(--flag)}nav span{display:block}.num{font-size:11px;margin-bottom:3px}article{padding:clamp(16px,3vw,30px);border:1px solid var(--rule);background:var(--paper-raised);overflow-wrap:anywhere}article:target{scroll-margin-top:36px}.gates{padding:14px 18px;border-left:3px solid var(--verified);background:var(--paper-sunk);margin-top:18px}.gates b{color:var(--verified)}.gates p{font-size:14px}.jump{margin-top:20px}.jump a{font-size:13px}.split{display:grid;gap:16px;grid-template-columns:1fr 1fr}.split>div{border-top:1px solid var(--rule)}footer{border-top:1px solid var(--rule);padding-block:20px;margin-top:38px;font-size:13px;color:var(--ink-2)}#order{padding:12px 0 6px;border-top:1px solid var(--rule);margin-top:36px}summary{cursor:pointer}code{font-family:var(--font-mono);font-size:13px;overflow-wrap:anywhere}@media(max-width:760px){#plan{display:block}nav{grid-template-columns:1fr 1fr;margin-bottom:16px}nav a{padding:8px;font-size:13px}.views{grid-template-columns:1fr 1fr}.views>div{padding:12px;border:1px solid var(--rule-soft)}.hero{padding:26px 0 16px}.split{grid-template-columns:1fr}}@media print{nav,header .row{display:none}article[hidden]{display:block}article{break-inside:avoid;margin-bottom:18px}#plan{display:block}}
+
+#plan>*{min-width:0}
+nav a[aria-current] .num{color:inherit}
+#plan article{scroll-margin-top:16px}
+.milestones{list-style:none;padding:0;margin:16px 0}
+.milestones li{display:grid;grid-template-columns:74px 1fr;gap:12px;border-top:1px solid var(--rule);padding:13px 0}
+.milestones li:last-child{border-bottom:1px solid var(--rule)}
+.milestones .num{padding-top:3px;color:var(--verified);font-size:13px}
+.milestones h3{margin:0;font-size:16px}
+.milestones p,.scope p{margin:4px 0 0;font-size:14px}
+.scope{border-top:1px solid var(--rule);padding-top:12px;margin-top:16px}
+.scope summary{font-weight:600}
+.scope strong{color:var(--ink)}
+@media(max-width:500px){.milestones li{grid-template-columns:1fr;gap:4px}#plan nav{gap:4px}#plan nav a{overflow-wrap:anywhere}.num{font-size:10px}}
+</style>
+</head>
+<body><aside data-v21-history style="font:13px/1.6 system-ui;padding:5px 12px;text-align:center">历史演练 · v2.0 及以前　<a href="coengineering/README.md">v2.1 开发入口</a></aside>
+<header><b>CagentOS　<small>/　2.0</small></b><div class="row"><a href="CAGENTOS_2_WORKFLOW_GUIDE.html#roadmap">历史路线图 ↗</a><button class="paper-toggle" data-paper-toggle aria-label="切换明暗"></button></div></header>
+<main>
+<div class="hero"><div class="tag">PRODUCT ROADMAP　/　双人共建　·　2026.12.23</div>
+<h1>同一份公告，两个人各自做判断。</h1>
+<p>双人本机版已支持分别登录，跟踪自己的持仓、研究和策略。公开事实可以共用，个人资料默认私有，双方同意后再对照摘要。</p></div>
+<div class="views">
+<div><small>DAILY UPDATE</small><b>今日</b><p>市场和持仓有哪些变化，今天该看什么？</p></div>
+<div><small>RESEARCH</small><b>研究</b><p>补到哪条证据，可能改变我的判断？</p></div>
+<div><small>STRATEGY</small><b>策略</b><p>机会怎样入选，历史上是否有用？</p></div>
+<div><small>PORTFOLIO</small><b>组合</b><p>这一笔在交易什么，何时失效？</p></div>
+</div>
+<div class="path"><b>当前进度</b><small>M01 RC1 已打包　→　双人试用和跨设备验收，05 研究输出保留低优先级。</small></div>
+<div id="plan"><nav aria-label="切换建设目标">
+<a href="#goal-04d"><span class="num">04D　/　P0 · 本机版</span>双人工作台</a>
+<a href="#goal-04e"><span class="num">04E · 04F　/　P1</span>授权对照与试用优化</a>
+<a href="#goal-01"><span class="num">GOAL 01　/　本机版</span>统一工作台与真实行情</a>
+<a href="#goal-02"><span class="num">GOAL 02　/　本机版</span>持仓归因与策略回测</a>
+<a href="#goal-03"><span class="num">GOAL 03　/　本机版</span>个股研究与行业图谱</a>
+<a href="#goal-04"><span class="num">04A · 04B · 04C　/　本机版</span>六维决策与复盘</a>
+<a href="#goal-05"><span class="num">05A · 05B　/　P2 · 保留</span>Cagent Research</a>
+</nav>
+<div aria-live="polite">
+<article id="goal-04d">
+<div class="tag">04D　/　三个 P0 · 本机验收通过</div>
+<h2>两个人试同一条策略，各自留下判断</h2>
+<p>已有内测账号直接登录。首次使用从启动终端取码，在普通窗口和无痕窗口分别注册。打开「今日 → 试跑 P2b」，无须录入持仓。当前仅本机可用。</p>
+<div class="row jump"><a href="coengineering/README.md">双人共建与开发环境 ↗</a><span>Goal 00 开发交接 ↗（旧版）</span><span>阶段目标 ↗（旧版）</span><span>自选联想试点 ↗（旧版）</span></div>
+<div class="gates"><b>M01 · 在今日和研究中查找同一标的</b><p>输入 pltr 或 ena 选择市场和品种，保存自选只需代码和分组。可主动启用 TradingView。图表、日线和计划状态分开显示，未接入的价格保持为空。</p><p><span>RC1 试用说明 ↗（旧版）</span>　<span>验收与实拍 ↗（旧版）</span></p></div>
+<div class="row jump"><a href="handoff/shared/DEVELOPMENT.md">总开发文档 ↗</a><a href="handoff/shared/ROADMAP.md">共享路线图 ↗</a><span>M01 阶段目标 ↗（旧版）</span><span>统一搜索 ↗（旧版）</span><span>数据状态验收 ↗（旧版）</span><span>苹果实拍 ↗（旧版）</span></div>
+<ol class="milestones">
+<li><span class="num">04D-1</span><div><h3>两个账号，各有自己的工作台</h3><p>复用主站账号组件，使用独立内测库。两个浏览器同时保存同名 MU 批次，各自看到 12 和 23 个单位。切换、退出和停用均已验证。</p></div></li>
+<li><span class="num">04D-2</span><div><h3>查同一个标的，只读有权看的内容</h3><p>私人原件、判断、检索片段、策略和成交按本人隔离。离线模型替身只收到准许使用的公开摘录，未调用真实模型。</p></div></li>
+<li><span class="num">04D-3</span><div><h3>模拟离开两天，分别补查</h3><p>模拟时钟推进 48 小时，来源超时后继续补查，重复公告只记一次。整套备份和回滚已演练，仍需两台设备与真实持续观察。</p></div></li>
+</ol>
+<div class="gates"><b>70 日合成样例 · 10 日改成 3 日</b><p>买卖从 4 笔变为 2 笔。AMD 错过 10 月 29 日的触发。NVDA 仍在 11 月 2 日触发，锁定日和候选标识都变了。保留原版后，写下你是否允许下一周五重新锁定。试跑不会改变日常配置。</p></div>
+<div class="row jump"><a href="CAGENTOS_2_STRATEGY_MERGE.md">合并验收 ↗</a><span>今日入口 ↗（旧版）</span><span>样例实拍 ↗（旧版）</span><span>触发与反馈 ↗（旧版）</span><a href="CAGENTOS_2_TRIAL_RUNTIME.md">邀请码与 PIN 恢复 ↗</a></div>
+<div class="gates"><b>用一份 MU 公告验收</b><p>模拟毛利率指引中点为 59%。产品维护人 设置低于 58% 复核，策略维护人设置低于 59.5% 复核。只有策略维护人收到提醒。策略维护人确认后，产品维护人 的计划和待办保持原样。</p></div>
+<details class="scope"><summary>哪些信息可以共用？</summary>
+<p><strong>公共资料</strong>　公开行情、公告和获准共用的行业事实。谁在研究哪家公司仍属个人信息。</p>
+<p><strong>仅本人可见</strong>　自选、私有材料、笔记、判断、搜索、持仓、成本、计划、回报、复盘、策略参数与试验结果。</p>
+<p><strong>经授权才可对照</strong>　04E 再开放指定版本的摘要。双人内测初期关闭跨人读取。</p>
+</details>
+<div class="row jump"><a href="../scripts/try_dual.command">双人启动器 ↗</a><a href="CAGENTOS_2_GOAL04D.md">注册步骤与复测 ↗</a><span>登录实拍 ↗（旧版）</span><span>甲的组合 ↗（旧版）</span><span>乙的组合 ↗（旧版）</span><a href="CAGENTOS_2_DUAL_BETA.md">内测边界 ↗</a><a href="#goal-04e">后续计划 →</a></div>
+</article>
+<article id="goal-04e">
+<div class="tag">04E · 04F　/　双人使用 · 待内测反馈</div>
+<h2>先各自研究，再决定交换什么</h2>
+<h3>04E　双方授权后对照摘要</h3>
+<p>同一标的、同一财季和口径下，先各自保存独立判断。双方都提交指定版本的摘要后，才可互看。估值数字单独勾选。原始材料、仓位、计划与复盘留在本人空间。</p>
+<div class="gates"><b>撤回也要验收</b><p>任一方撤销、改版或解除配对后，旧摘要不再出现在对方的后续读取、搜索或 AI 上下文中。已读或自行复制的内容无法保证收回。</p></div>
+<h3>04F　把两人的高频工作做顺</h3>
+<div class="split"><div><h3>产品维护人 · 持仓和研究</h3><p>离开两天后，先看变化、触发、缺口和今天要推进的研究。跟踪误报、漏报与找回原判断所需的步骤。</p></div>
+<div><h3>策略维护人 · 筛选和验证</h3><p>核对 P2b 原始配置、每日样本、排除与缺审查的原因。只改一个参数，在新旧版本间准确回跳。</p></div></div>
+<p>两人同时操作时复测首屏耗时、保存冲突和任务等待。涉及串号、越权或数据丢失的问题在 04D 就要处理。</p>
+<div class="row jump"><a href="CAGENTOS_2_DUAL_BETA.md">权限边界与验收 ↗</a><a href="#goal-05">保留的研究输出计划 →</a></div>
+</article>
+<article id="goal-01"><div class="tag">01　/　PHASE 0 + 1 + 2 基础版</div><h2>从第一轮扫盘到今天的研究任务</h2>
+<h3>0　统一入口与数据口径</h3><p>一个本机入口串联今日、研究、策略、组合。公司、交易工具、持仓批次和跟踪条件分开保存。保留历史验收入口与旧库。深度研究原型使用独立标记的历史样本。</p>
+<h3>1　真实行情与模拟持仓</h3><p>公开美股、ETF、加密现货，保存来源、时区、收盘状态、可用时间和修订版本。日、周、月线供均线、量价、RSI 与 MACD 核对。手工或文件导入模拟仓位，按币种查看市值、盈亏、权重、贡献及快照。真实账户与付费源另行授权。</p>
+<h3>2　今日工作台</h3><p>先看市场与风险，再对照组合、自选和涨跌归因。右侧默认展示资讯，可切换社媒摘录与单标的内嵌图表。下方保留七天日历、待办和复核。只用有来源的行情计算，收盘巡检不承诺盘中推送。</p>
+<div class="gates"><b>怎样验收</b><p>关掉页面后仍能完成后台检查。再打开能区分到价、收盘确认、回落和未查完，点击待办能找到原判断。两位用户各自保存条件与持仓。没有任务时也能看懂今日市场和组合。</p></div>
+<div class="row jump"><a href="../scripts/open_cagent.command">本机启动器 ↗</a><a href="CAGENTOS_2_GOAL01.md">交付范围与验收记录 ↗</a></div>
+</article>
+<article id="goal-02"><div class="tag">02　/　PHASE 3 + 4 并行</div><h2>新消息与新信号从两条路径进入研究</h2>
+<div class="split"><div><h3>3　主动信息与 AI 归因</h3><p>SEC、IR、电话会、NewsLiquid、智堡和金十等按授权接入。原帖去重，区分公开、收到、可用时间。对照市场、行业与同业，核查竞争解释和反证。缺证据时明确未知，常驻分析需有重试与失败状态。</p></div>
+<div><h3>4　策略筛选与基础回测</h3><p>首验美股 P2b 回踩。历史标普 500 与纳指 100 并集，上市及流动性过滤，BR100、行业与 ETF 风险，追踪 10 个交易日。保留入选、排除、过期与待补数据。日常运行和历史模拟使用同一规则。</p></div></div>
+<h3>进入全样本回测之前</h3><p>核实历史成分、退市股、公司行动、成交额、ETF 持仓公开时间和数据使用权。确认策略维护人原始策略配置。今天的名单和修订数据不能代替当时可见版本。</p>
+<div class="gates"><b>怎样验收</b><p>策略维护人可独立运行一条版本化策略并回放结果。新候选进待研究，个人计划命中回到今日。日报能说明原文、反证和待查问题。</p></div>
+<h3>本轮可体验</h3><p>左栏点代码进入研究，今日管理自选，组合维护计划。日报读取 SEC、英伟达与美联储公开订阅及个人材料，提供本地分类、规则和证据核对。验收机的设备端大模型不可用。策略提供合成演练、公开三股回放和本地时点样本，尚未验证完整市场表现。</p>
+<div class="row jump"><a href="CAGENTOS_2_GOAL02.md">体验与验收 ↗</a><a href="CAGENTOS_2_NEWS_INPUT.md">资料投递 ↗</a><a href="CAGENTOS_2_P2B.md">P2b 复测 ↗</a></div>
+<div class="row jump"><span>今日 v0.3 实拍 ↗（旧版）</span><a href="CAGENTOS_2_DAILY_V03.md">今日验收 ↗</a><span>持仓日报 ↗（旧版）</span><span>信号卡 ↗（旧版）</span><span>历史回测 ↗（旧版）</span></div></article>
+<article id="goal-03"><div class="tag">03　/　PHASE 5</div><h2>一家公司，一份可以接续的研究底稿</h2>
+<h3>个股</h3><p>研究概览与 K 线、商业模式、财务与利润表桑基图、产业链与护城河、盈利预测与估值、事件与证据。按公司、财季、口径和版本切换。</p>
+<h3>行业</h3><p>共用有方向、有效期及原始证据的关系图。自选分组只代表个人分类。行业支出分配与利润表金额分开展示。</p>
+<h3>双人研究</h3><p>稍后读保存材料，待研究保留问题，今日待办保存具体动作。两人按授权共享原件，各自保存判断、批次和复核记录。</p>
+<div class="gates"><b>怎样验收</b><p>从日报或策略定位至相同公司和证据，更新判断后，下次在正确版本上继续。</p></div>
+<h3>当前本机范围</h3><p>工作台已内置美光、英伟达共八个财季，GAAP 桑基图和 Non-GAAP 对照表分别展示。图谱基于英伟达 FY2025 披露。研究页只保留关联计划入口，交易计划统一在组合中管理。双人对照仅供本机模拟身份使用。</p>
+<div class="row jump"><a href="../scripts/open_cagent.command">统一启动器 ↗</a><a href="CAGENTOS_2_GOAL03.md">验收说明与实拍 ↗</a><a href="CAGENTOS_2_RESEARCH_VIEWS.html#company/MU">历史原型 ↗</a></div></article>
+<article id="goal-04"><div class="tag">04　/　PHASE 6 + 7</div><h2>这一笔到底在交易什么？</h2>
+<h3>04A　组合管理与投资决策 · 本机待验收</h3>
+<p>先看按币种的资产与敞口，再看每一批为什么持有、等什么、何时改判。先存本人初判，再对照审查和出处。按需核对确定性、安全边际、计划盈亏比、择时与持有期、仓位管理、机会成本。</p>
+<div class="gates"><b>试一笔美光增量仓</b><p>投递模拟指引中点 57%，只提醒复核线为 58% 的增量仓。底仓继续等客户验收。补证返回 v1，确认后查看 v2 和原始依据。全程不改变仓位。</p></div>
+<div class="row jump"><a href="CAGENTOS_2_GOAL04A.md">体验与验收 ↗</a><span>组合首屏 ↗（旧版）</span><span>展开一笔 ↗（旧版）</span><span>补证返回 ↗（旧版）</span></div>
+<h3>04B　执行与个人复盘 · 本机待验收</h3>
+<p>沿用同一批次和决定版本，核对当时计划、模拟回报与到期结果。分别评价研究判断、计划设计和实际执行。</p>
+<div class="gates"><b>先试 BTC06，再看 BTC08</b><p>增量仓委托卖 10，成交 4，重复回报只算一次，余下 6 已撤。切到晚到回报仓，分别选「到期时所见」和「补录后重看」，检查同一个截止日为何会出现两种结果。</p></div>
+<div class="row jump"><a href="../scripts/try_execution.command">BTC 离线演练 ↗</a><a href="CAGENTOS_2_GOAL04B.md">验收记录 ↗</a><span>执行时间线 ↗（旧版）</span><span>到期复盘 ↗（旧版）</span><span>到期时所见 ↗（旧版）</span><span>补录后重看 ↗（旧版）</span></div>
+<h3>04C　策略验证 · 本机待验收</h3>
+<p>在「策略」选择一笔候选，核对当时的排名、原件、初判和终判。固定窗口、资金、费用及次开时点，对照基准、仅择时、量化、AI 和人工的五组结果。合成演练与三股事后回放分列。</p>
+<div class="gates"><b>先查 NVDA，再试着拿走一份证据</b><p>核对增发上限为什么引发 WARN。再移除 AMD 的引用，AI 与人工两组应显示「无法比较」。把等待期从 10 日改为 3 日，复用末 40 日做历史参数对照。是否启用由本人决定。</p></div>
+<div class="row jump"><a href="../scripts/try_validation.command">离线启动 ↗</a><a href="CAGENTOS_2_GOAL04C.md">验收记录 ↗</a><span>五组对照 ↗（旧版）</span><span>候选全程 ↗（旧版）</span><span>缺原件 ↗（旧版）</span><span>规则试验 ↗（旧版）</span><span>三股复测 ↗（旧版）</span></div></article>
+<article id="goal-05"><div class="tag">05　/　PHASE 8 · 低优先级</div><h2>把经作者确认的研究转成公开作品</h2>
+<p>Cagent Research 从内部底稿生成移动端财报一页纸、季度复盘、公司与行业长文。作者负责研究判断和发布审核，Cagent 辅助整理、制图、核验和排版。</p>
+<h3>05A 与 05B · 保留待排期</h3><p>05A 先验证一篇可复算的手机一页纸，05B 再扩展深度报告与多渠道输出。两项保留在路线图，优先级低于双人内测与使用优化。站内研究照常保留。</p><h3>公开边界</h3><p>只复制核准的公开字段。个人仓位、内部意见、交易计划与未授权原件保留在私有工作区。导出草稿后由作者判断是否发布。</p>
+<div class="gates"><b>怎样验收</b><p>每个核心数字能回到原始披露。亏损、税收收益、抵销与不完整拆分不产生虚构金额；替换财季可复用。</p></div>
+<div class="jump"><a href="CAGENT_RESEARCH_PRD.md">财报一页纸需求 ↗</a></div></article>
+</div></div>
+<details id="order"><summary>与早期阶段编号如何对应</summary><p>2026 年 12 月 22 日起用 Goal 01–05 表示新版交付轮次。早期 2A、2B、回放实验等记录保留在历史路线图，已有演练不等于新版已交付。</p></details>
+</main><footer><span>CagentOS　/　基于产品 v0.3 和策略维护人 Workflow v3</span><a href="CAGENTOS_2_PRODUCT_MAP.md">产品地图</a></footer>
+<script>
+const rows=Array.from(document.querySelectorAll('article')),links=Array.from(document.querySelectorAll('nav a'));
+function update(){let i=Math.max(0,links.findIndex(a=>a.hash===(location.hash||'#goal-04d')));rows.forEach((r,j)=>{r.hidden=i!==j;if(i===j)links[j].setAttribute('aria-current','page');else links[j].removeAttribute('aria-current')})}
+window.addEventListener('hashchange',update);update();
+</script></body></html>

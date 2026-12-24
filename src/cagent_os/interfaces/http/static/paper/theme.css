@@ -1,0 +1,57 @@
+/* The landing page and research desk use the same ink, paper and signal colors. */
+:root {
+  color-scheme: light;
+  --paper: #E9ECEF;
+  --paper-raised: #F4F6F7;
+  --paper-sunk: #DFE3E7;
+  --ink: #0D141C;
+  --ink-2: #3B4956;
+  --ink-3: #6C7A87;
+  --rule: #C4CCD3;
+  --rule-soft: #D6DCE1;
+  --flag: #A8500B;
+  --flag-bg: #F2E3D2;
+  --verified: #145A48;
+  --font-display: 'Archivo', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+:root[data-paper-theme="dark"] {
+  color-scheme: dark;
+  --paper: #10161D;
+  --paper-raised: #18212B;
+  --paper-sunk: #212D39;
+  --ink: #EDF1F5;
+  --ink-2: #C1CDD7;
+  --ink-3: #96A6B5;
+  --rule: #3A4A59;
+  --rule-soft: #2B3845;
+  --flag: #FFB370;
+  --flag-bg: #38291F;
+  --verified: #88D3BB;
+}
+
+.paper-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper-raised);
+  color: var(--ink-2);
+  font: 500 12px/1 var(--font-mono);
+  letter-spacing: .04em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.paper-toggle:hover { border-color: var(--ink); color: var(--ink); }
+.paper-toggle:focus-visible { outline: 2px solid var(--flag); outline-offset: 3px; }
+.paper-toggle svg { display: block; width: 16px; height: 16px; }
+@media (max-width: 580px) {
+  .paper-toggle { width: 32px; padding: 0; }
+  .paper-toggle span { display: none; }
+}
+@media print { .paper-toggle { display: none; } }
