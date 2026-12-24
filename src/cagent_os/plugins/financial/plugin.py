@@ -121,6 +121,10 @@ class FinancialPlugin(Plugin):
                 {
                     "ticker": {"type": "string", "description": "Stock ticker symbol (e.g., NVDA, AAPL)"},
                     "metric": {"type": "string", "default": "fwd_pe", "description": "Metric to cross-validate (e.g., fwd_pe, ttm_pe, pb, ps, roe)"},
+                    "fiscal_year": {"type": "integer", "description": "Issuer fiscal year"},
+                    "fiscal_period": {"type": "string", "description": "Q1–Q4, FY or TTM"},
+                    "period_start": {"type": "string", "description": "First covered date, YYYY-MM-DD"},
+                    "period_end": {"type": "string", "description": "Last covered date, YYYY-MM-DD"},
                 },
                 required=["ticker"],
             ),
@@ -252,7 +256,7 @@ class FinancialPlugin(Plugin):
             self._manifest(
                 "financial.edgar.facts",
                 "Get authoritative financial statements from SEC EDGAR (free, no API key). "
-                "Returns audited revenue, net_income, EPS, assets, equity, cash_flow, etc. "
+                "Returns disclosed revenue, net_income, EPS, assets, equity, cash_flow, etc. "
                 "Each metric includes: value, currency (USD/CNY), start/end dates, form (10-K/20-F), "
                 "audited flag, accession number (for traceability), and tag_used (XBRL tag). "
                 "This is the PRIMARY source for financial report data — use before fin-skill or websearch. "
@@ -260,7 +264,9 @@ class FinancialPlugin(Plugin):
                 {
                     "ticker": {"type": "string", "description": "Stock symbol, e.g. AAPL, NVDA, XPEV, BABA"},
                     "fiscal_year": {"type": "integer", "description": "Target fiscal year (e.g. 2025). Optional — defaults to latest."},
-                    "fiscal_period": {"type": "string", "description": "FY (annual, default), Q1, Q2, Q3"},
+                    "fiscal_period": {"type": "string", "description": "FY (annual, default), Q1, Q2, Q3, Q4 (disclosed quarter only)"},
+                    "period_start": {"type": "string", "description": "First covered date, YYYY-MM-DD"},
+                    "period_end": {"type": "string", "description": "Last covered date, YYYY-MM-DD"},
                 },
                 required=["ticker"],
             ),
@@ -386,7 +392,10 @@ class FinancialPlugin(Plugin):
                 "message": "Cross-validation is not available (DataLayer not configured). Use financial.quote.query for single-source data.",
             }
         try:
-            verified = asyncio.run(self._data_layer.fetch_verified(ticker, metric))
+            period = {key: arguments[key] for key in
+                      ("fiscal_year", "fiscal_period", "period_start", "period_end")
+                      if arguments.get(key) is not None}
+            verified = asyncio.run(self._data_layer.fetch_verified(ticker, metric, **period))
         except Exception:
             logger.exception("Cross-validation failed ticker=%s metric=%s", ticker, metric)
             return {
@@ -398,7 +407,14 @@ class FinancialPlugin(Plugin):
         if verified.excluded_sources:
             warnings.append(f"Excluded sources: {', '.join(verified.excluded_sources)}")
         return {
-            "success": True,
+            "success": verified.value is not None,
+            "needs_evidence": verified.value is None,
+            "observations": verified.observations,
+            "requested_period": period,
+            **({k: v for k, v in verified.observations[0].items()
+                if k in {"fiscal_year", "fiscal_period", "period_start", "period_end", "unit",
+                         "currency", "market", "price_as_of", "interval", "adjust"}}
+               if verified.value is not None and verified.observations else {}),
             "ticker": ticker,
             "metric": metric,
             "value": verified.value,
@@ -406,7 +422,8 @@ class FinancialPlugin(Plugin):
             "sources": verified.sources,
             "verification_level": verified.verification_level,
             "warnings": warnings,
-            "data_source": "cross_validated",
+            "data_source": "cross_validated" if len(verified.sources) > 1 else "unverified",
+            "source": "+".join(verified.sources),
         }
 
     def _handle_fred(self, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -614,7 +631,8 @@ class FinancialPlugin(Plugin):
     def _handle_edgar_facts(self, arguments: dict[str, Any]) -> dict[str, Any]:
         """Handle financial.edgar.facts — EDGAR authoritative financial data.
 
-        Degradation: EDGAR → fin-skill MCP (with source labeling).
+        Missing fiscal periods remain missing. A calendar-year query to
+        another provider cannot validate an issuer's fiscal quarter.
         """
         import time as _time
         started = _time.perf_counter()
@@ -633,39 +651,26 @@ class FinancialPlugin(Plugin):
         # could not prevent, because prompt rules are advisory, not enforced.
         from cagent_os.data_layer.adapters.edgar_adapter import EdgardAdapter
         adapter = EdgardAdapter()
-        if not adapter.has_sec_cik(ticker):
-            return {
-                "success": False,
-                "error": "not_sec_registered",
-                "unavailable": True,
-                "reason": "institutional",
-                "message": _NOT_SEC_REGISTERED_TEMPLATE.format(ticker=ticker),
-                "execution_time": round(_time.perf_counter() - started, 4),
-            }
-
-        # Try EDGAR first (authoritative, free)
         try:
-            result = asyncio.run(adapter.get_earnings_summary(ticker, fiscal_year=fy, fiscal_period=fp))
-            if "error" not in result and result.get("metrics"):
-                result["execution_time"] = round(_time.perf_counter() - started, 4)
-                return result
-            # EDGAR returned no data — fall through to fin-skill
-            logger.info("EDGAR no data for %s, falling back to fin-skill", ticker)
+            if not adapter.has_sec_cik(ticker):
+                return {
+                    "success": False, "error": "not_sec_registered",
+                    "unavailable": True, "reason": "institutional",
+                    "message": _NOT_SEC_REGISTERED_TEMPLATE.format(ticker=ticker),
+                    "execution_time": round(_time.perf_counter() - started, 4),
+                }
+            interval = {key: arguments[key] for key in ("period_start", "period_end") if arguments.get(key)}
+            result = asyncio.run(adapter.get_earnings_summary(ticker, fiscal_year=fy, fiscal_period=fp,
+                                                             **interval))
         except Exception as exc:
-            logger.warning("EDGAR failed for %s: %s — falling back to fin-skill", ticker, exc)
-
-        # Degradation: fin-skill MCP (must label source degradation)
-        fin_result = self._toolkit.query_earnings(
-            question=f"EDGAR fallback for {ticker}",
-            symbols=[ticker],
-            calendar_year=fy,
-        )
-        if fin_result.get("success"):
-            fin_result["source"] = "fin_skill_mcp"
-            fin_result["degraded_from"] = "edgar"
-            fin_result["degradation_reason"] = "EDGAR unavailable or no data"
-        fin_result["execution_time"] = round(_time.perf_counter() - started, 4)
-        return fin_result
+            logger.warning("EDGAR unavailable for %s: %s", ticker, exc)
+            result = {"ticker": ticker, "error": "edgar_unavailable"}
+        if not result.get("metrics"):
+            result.update(success=False, needs_evidence=True)
+            result.setdefault("error", "period_unavailable")
+            result.setdefault("requested_period", {"fiscal_year": fy, "fiscal_period": fp})
+        result["execution_time"] = round(_time.perf_counter() - started, 4)
+        return result
 
     # ── Memory handlers (user-scoped) ────────────────────────────
 

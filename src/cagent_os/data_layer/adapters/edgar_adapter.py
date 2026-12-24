@@ -16,8 +16,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from dataclasses import dataclass
-from datetime import datetime, timezone
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass, replace
+from datetime import date, datetime, timezone
 from typing import Any
 
 import requests
@@ -141,6 +142,31 @@ class EarningsDataPoint:
     accession: str         # accession number for traceability
     filed_date: str
     audited: bool          # True if form is 10-K or 20-F
+    unit: str = ""
+    taxonomy: str = ""
+
+    @property
+    def period_kind(self) -> str:
+        """Classify coverage separately from the filing's FY/FP labels."""
+        try:
+            end = date.fromisoformat(self.end_date)
+            if not self.start_date:
+                return "instant" if self.tag in _INSTANT_TAGS else "unknown"
+            days = (end - date.fromisoformat(self.start_date)).days + 1
+        except (TypeError, ValueError):
+            return "unknown"
+        if 330 <= days <= 400:
+            return "fiscal_year"
+        if 70 <= days <= 105:
+            return "quarter"
+        if 150 <= days <= 210 or 240 <= days <= 310:
+            return "cumulative"
+        return "unknown"
+
+
+_INSTANT_TAGS = frozenset(
+    tag for name in ("total_assets", "equity", "cash") for tag in _TAG_ALIASES[name]
+)
 
 
 @dataclass
@@ -153,6 +179,15 @@ class CompanyFacts:
     entity_type: str       # "operating" | "foreign_private_issuer"
     taxonomy: str          # "us-gaap" | "ifrs-full"
     currency: str = "USD"  # reporting currency (USD/CNY/RMB/...)
+
+
+def _filing_ends(points: Iterable[EarningsDataPoint]) -> dict[str, str]:
+    """Recover report ends from all metrics when submissions lack reportDate."""
+    ends: dict[str, str] = {}
+    for point in points:
+        if point.accession and point.period_kind != "unknown":
+            ends[point.accession] = max(ends.get(point.accession, ""), point.end_date)
+    return ends
 
 
 class EdgardAdapter(DataSourceAdapter):
@@ -186,35 +221,25 @@ class EdgardAdapter(DataSourceAdapter):
                            fetched_at=datetime.now(timezone.utc).isoformat())
 
         try:
-            facts = await self.get_company_facts(ticker)
-            if not facts or metric not in facts.facts:
-                return RawData(source="edgar", metric=metric, value=None,
-                               fetched_at=datetime.now(timezone.utc).isoformat())
-
-            # Get latest data point for the requested period
-            fy = params.get("fiscal_year")
-            fp = params.get("fiscal_period", "FY")
-            points = facts.facts[metric]
-
-            if fy:
-                points = [p for p in points if p.fiscal_year == fy and p.fiscal_period == fp]
-            else:
-                # Latest available
-                points = sorted(points, key=lambda p: (p.fiscal_year, p.fiscal_period), reverse=True)
-
-            if not points:
-                return RawData(source="edgar", metric=metric, value=None,
-                               fetched_at=datetime.now(timezone.utc).isoformat())
-
-            best = points[0]
+            summary = await self.get_earnings_summary(
+                ticker, fiscal_year=params.get("fiscal_year"),
+                fiscal_period=params.get("fiscal_period", "FY"),
+                period_start=params.get("period_start"), period_end=params.get("period_end"),
+            )
+            entry = summary.get("metrics", {}).get(metric)
+            conflicts = summary.get("conflicts", {}).get(metric)
+            details = entry or {
+                "error": "conflict" if conflicts else "period_unavailable",
+                "requested_period": summary.get("requested_period"),
+                "needs_evidence": True,
+            }
+            if conflicts:
+                details["conflicts"] = conflicts
+            if summary.get("error") == "issuer_mismatch":
+                details["error"] = summary["error"]
             return RawData(
-                source="edgar", metric=metric, value=best.value,
-                raw_response={
-                    "tag": best.tag, "form": best.form, "audited": best.audited,
-                    "accession": best.accession, "filed_date": best.filed_date,
-                    "fiscal_year": best.fiscal_year, "fiscal_period": best.fiscal_period,
-                    "end_date": best.end_date,
-                },
+                source=self.name, metric=metric, value=entry["value"] if entry else None,
+                raw_response={"ticker": summary["ticker"], "cik": summary.get("cik"), **details},
                 fetched_at=datetime.now(timezone.utc).isoformat(),
             )
         except Exception as exc:
@@ -429,6 +454,8 @@ class EdgardAdapter(DataSourceAdapter):
                     continue
                 units = tag_data.get("units", {})
                 for unit_key, items in units.items():
+                    if len(unit_key) != 3 or not unit_key.isupper():
+                        continue  # shares and per-share units cannot be a reporting currency
                     # Count distinct fiscal years in this unit
                     years = set()
                     for item in items:
@@ -492,11 +519,14 @@ class EdgardAdapter(DataSourceAdapter):
                 if not units:
                     continue
 
-                # Build list of unit keys to try, prioritizing detected currency
-                unit_priority = [currency]
-                for uk in ["USD", "USD/shares", "shares", "CNY", "CNH", "RMB", ""]:
-                    if uk and uk not in unit_priority:
-                        unit_priority.append(uk)
+                # Never relabel a convenience translation as the native amount.
+                currencies = ["CNY", "CNH", "RMB"] if currency == "CNY" else [currency]
+                if unified_field.startswith("shares_"):
+                    unit_priority = ["shares"]
+                elif unified_field.startswith("eps_"):
+                    unit_priority = [f"{code}/shares" for code in currencies]
+                else:
+                    unit_priority = currencies
 
                 for unit_key in unit_priority:
                     unit_data = units.get(unit_key, [])
@@ -521,7 +551,7 @@ class EdgardAdapter(DataSourceAdapter):
                             end_date=item.get("end", ""),
                             accession=item.get("accn", ""),
                             filed_date=item.get("filed", ""),
-                            audited=audited,
+                            audited=audited, unit=unit_key, taxonomy=tax,
                         ))
                     break  # Only use the first matching unit per tag
 
@@ -533,119 +563,67 @@ class EdgardAdapter(DataSourceAdapter):
 
         return all_points
 
+    @staticmethod
     def _apply_robustness(
-        self,
         points: list[EarningsDataPoint],
         target_fy: int | None,
         target_fp: str,
         aliases_priority: list[str] | None = None,
+        *,
+        filing_ends: dict[str, str] | None = None,
+        conflicts: dict[str, list[dict]] | None = None,
     ) -> list[EarningsDataPoint]:
-        """Apply four robustness checks (§5):
+        """Return only facts disclosed for the requested issuer fiscal period.
 
-        ① Q4 gap: Q4 doesn't exist as 10-Q; only FY (annual) covers Q4.
-        ② Amendments: 10-K/A or 10-Q/A overrides original.
-        ③ Tag normalization: already handled in _extract_metric.
-        ④ Audit priority: 10-K (audited) preferred over 10-Q (unaudited).
-
-        ★ KEY FIX: period is determined by start/end dates, NOT by fy/fp.
-        In companyfacts, fy = "which filing this fact appeared in", NOT
-        "which period it covers". A 20-F filed in 2025 covering FY2023/24/25
-        will have all three years' data tagged fy=2025. We must use the
-        start/end dates to determine the actual period.
-
-        Period classification by duration:
-        - Annual: (end - start) ≈ 365 days (330-400 to be safe)
-        - Quarterly: (end - start) ≈ 90 days (70-100)
+        SEC fy/fp identify the filing. Comparative columns in that same filing
+        share those labels, so also require the actual report end. A fiscal
+        quarter can end in the previous calendar year. Never infer Q4 from FY.
         """
-        from collections import defaultdict
-        from datetime import datetime as _dt
-
-        if not points:
-            return points
-
-        def _parse_date(s: str) -> _dt | None:
-            if not s:
-                return None
-            try:
-                return _dt.fromisoformat(s[:10])
-            except (ValueError, TypeError):
-                return None
-
-        def _duration_days(p: EarningsDataPoint) -> int | None:
-            """Days between start and end. None if either missing."""
-            s, e = _parse_date(p.start_date), _parse_date(p.end_date)
-            if not s or not e:
-                return None
-            return (e - s).days
-
-        # ②+④ Deduplicate by (start_date, end_date): same period appears in
-        # multiple filings (original + comparison data in later filings).
-        # Take the most recently filed version (handles amendments + restatements).
-        grouped: dict[tuple[str, str], list[EarningsDataPoint]] = defaultdict(list)
+        expected = "fiscal_year" if target_fp == "FY" else "quarter"
+        if target_fp not in {"FY", "Q1", "Q2", "Q3", "Q4"}:
+            return []
+        if filing_ends is None:
+            filing_ends = _filing_ends(points)
+        ranks = {tag: i for i, tag in enumerate(aliases_priority or [])}
+        # A 10-K may explicitly disclose a three-month amount ending on
+        # the FY close. It is usable only alongside that same filing's FY row.
+        annual_ends = {
+            (p.accession, p.end_date) for p in points
+            if p.accession and p.fiscal_period == "FY" and p.period_kind == "fiscal_year"
+        } if target_fp == "Q4" else set()
+        selected = {}
         for p in points:
-            key = (p.start_date or "", p.end_date or "")
-            grouped[key].append(p)
+            if p.value is None or p.period_kind not in {expected, "instant"}:
+                continue
+            if (p.fiscal_period == "FY" and p.period_kind == "quarter"
+                    and (p.accession, p.end_date) in annual_ends):
+                p = replace(p, fiscal_period="Q4")
+            if p.fiscal_period != target_fp or (target_fy is not None and p.fiscal_year != target_fy):
+                continue
+            if p.end_date != filing_ends.get(p.accession, p.end_date):
+                continue
+            # An accession identifies a document, not its priority. Never
+            # resolve a tie by accession ordering or by the order of XBRL rows.
+            priority = (p.filed_date, p.form.endswith("/A"), p.audited,
+                        -ranks.get(p.tag, len(ranks)))
+            previous = selected.get(p.end_date)
+            if previous is None or priority > previous[0]:
+                selected[p.end_date] = (priority, [p])
+            elif priority == previous[0]:
+                previous[1].append(p)
 
-        result: list[EarningsDataPoint] = []
-        for key, group in grouped.items():
-            # Sort priority (lower = picked first):
-            # 1. Tag alias priority (first in _TAG_ALIASES wins — consistent definition)
-            # 2. Amendment > original
-            # 3. Audited > unaudited
-            # 4. Latest filed date
-            def _tag_rank(p: EarningsDataPoint) -> int:
-                if aliases_priority and p.tag in aliases_priority:
-                    return aliases_priority.index(p.tag)
-                return 999
-
-            group.sort(
-                key=lambda p: (
-                    _tag_rank(p),                           # tag priority
-                    0 if "/A" in p.form else 1,             # amendment > original
-                    0 if p.audited else 1,                  # audited > unaudited
-                    p.filed_date or "",                      # newer > older
-                ),
-            )
-            result.append(group[0])
-
-        # Classify periods by duration (NOT by fy/fp)
-        annual: list[EarningsDataPoint] = []
-        quarterly: list[EarningsDataPoint] = []
-        unknown: list[EarningsDataPoint] = []
-        for p in result:
-            dur = _duration_days(p)
-            if dur is None:
-                unknown.append(p)
-            elif dur >= 330:  # Annual (~365 days)
-                annual.append(p)
-            elif dur >= 70:   # Quarterly (~90 days)
-                quarterly.append(p)
-            else:
-                unknown.append(p)  # Short period (e.g., transition)
-
-        # Select the right bucket based on target_fp
-        if target_fp in ("FY", "Q4"):
-            # Q4 = annual - first 3 quarters (reconstruction is P1)
-            # For now, return annual data sorted by end_date desc
-            bucket = annual
-        elif target_fp in ("Q1", "Q2", "Q3"):
-            bucket = quarterly
-        else:
-            bucket = annual + quarterly + unknown
-
-        # Sort by end_date DESCENDING (latest period first)
-        # This is the correct "latest" — NOT fy.
-        bucket.sort(
-            key=lambda p: p.end_date or "",
-            reverse=True,
-        )
-
-        # If filtering by fiscal_year, match on end_date year
-        # (e.g., FY2025 = period ending in 2025)
-        if target_fy:
-            bucket = [p for p in bucket if p.end_date and p.end_date[:4] == str(target_fy)]
-
-        return bucket if bucket else result
+        accepted = []
+        for end in sorted(selected, reverse=True):
+            peers = selected[end][1]
+            peers.sort(key=lambda p: (p.accession, p.start_date, p.tag, p.unit, p.taxonomy, p.value))
+            # Identical duplicates are harmless. Different amounts or different
+            # coverage cannot be reconciled by arbitrarily taking the first.
+            if len({(p.value, p.start_date, p.unit, p.taxonomy) for p in peers}) > 1:
+                if conflicts is not None:
+                    conflicts[end] = [asdict(p) for p in peers]
+                continue
+            accepted.append(peers[0])
+        return accepted
 
     async def get_company_facts(self, ticker: str) -> CompanyFacts | None:
         """Get structured financial facts for a company (LANE 1 main).
@@ -675,7 +653,11 @@ class EdgardAdapter(DataSourceAdapter):
             logger.warning("EDGAR companyfacts failed for %s: HTTP %d", ticker, resp.status_code)
             return None
 
-        facts_data = resp.json().get("facts", {})
+        payload = resp.json()
+        for source in (submissions, payload):
+            if source.get("cik") is not None and str(source["cik"]).zfill(10) != str(cik).zfill(10):
+                raise ValueError("SEC response has a different issuer CIK")
+        facts_data = payload.get("facts", {})
 
         # Detect taxonomy from actual data, NOT from entity_type.
         # FPI ≠ IFRS: many Chinese companies (XPEV, BABA) are FPI but use
@@ -688,14 +670,18 @@ class EdgardAdapter(DataSourceAdapter):
         if currency != "USD":
             logger.info("EDGAR: %s reports in %s (not USD)", ticker, currency)
 
-        # Extract all unified fields with robustness applied
+        # Keep every duration until the caller supplies FY/FP. SEC includes
+        # prior-year comparisons, so prefer the accession's actual reportDate.
+        recent = submissions.get("filings", {}).get("recent", {})
+        reports = dict(zip(recent.get("accessionNumber", []), recent.get("reportDate", [])))
         facts: dict[str, list[EarningsDataPoint]] = {}
-        for unified_field, aliases in _TAG_ALIASES.items():
-            raw_points = self._extract_metric(facts_data, taxonomy, unified_field, currency=currency)
-            if raw_points:
-                facts[unified_field] = self._apply_robustness(
-                    raw_points, None, "FY", aliases_priority=aliases,
-                )
+        for field_name in _TAG_ALIASES:
+            points = self._extract_metric(facts_data, taxonomy, field_name, currency=currency)
+            if points:
+                facts[field_name] = [
+                    p for p in points
+                    if not reports.get(p.accession) or reports[p.accession] == p.end_date
+                ]
 
         return CompanyFacts(
             ticker=ticker.upper(),
@@ -712,6 +698,9 @@ class EdgardAdapter(DataSourceAdapter):
         ticker: str,
         fiscal_year: int | None = None,
         fiscal_period: str = "FY",
+        *,
+        period_start: str | None = None,
+        period_end: str | None = None,
     ) -> dict[str, Any]:
         """Get a summary of key financial metrics for a ticker.
 
@@ -720,49 +709,67 @@ class EdgardAdapter(DataSourceAdapter):
         """
         facts = await self.get_company_facts(ticker)
         if not facts:
-            return {"error": "Company not found in EDGAR", "ticker": ticker}
+            return {"success": False, "error": "Company not found in EDGAR",
+                    "ticker": ticker, "needs_evidence": True}
 
-        result: dict[str, Any] = {
-            "ticker": facts.ticker,
-            "name": facts.name,
-            "cik": facts.cik,
-            "entity_type": facts.entity_type,
-            "taxonomy": facts.taxonomy,
+        if facts.ticker.strip().upper() != ticker.strip().upper():
+            return {"success": False, "error": "issuer_mismatch", "ticker": facts.ticker,
+                    "needs_evidence": True}
+
+        fp = fiscal_period.strip().upper()
+        ends = _filing_ends(p for points in facts.facts.values() for p in points)
+        conflicts: dict[str, dict[str, list[dict]]] = {}
+        matches = {}
+        for name, points in facts.facts.items():
+            conflicts[name] = {}
+            if period_start or period_end:
+                points = [
+                    p for p in points
+                    if (not period_end or p.end_date == period_end)
+                    and (not period_start or p.period_kind == "instant" or p.start_date == period_start
+                         # FY is only the anchor for a separately disclosed Q4 in this filing.
+                         or (fp == "Q4" and p.period_kind == "fiscal_year"))
+                ]
+            matches[name] = self._apply_robustness(
+                points, fiscal_year, fp, _TAG_ALIASES.get(name),
+                filing_ends=ends, conflicts=conflicts[name],
+            )
+        # A blocked latest filing must not expose an older, clean value.
+        dates = {items[0].end_date for items in matches.values() if items}
+        dates.update(end for by_end in conflicts.values() for end in by_end)
+        latest = max(dates, default=None)
+        blocked = {name: by_end[latest] for name, by_end in conflicts.items() if latest in by_end}
+        metrics = {}
+        for field_name, items in matches.items():
+            if not items or items[0].end_date != latest:
+                continue
+            best = items[0]
+            metrics[field_name] = {
+                "value": best.value, "unit": best.unit,
+                "currency": "" if best.unit == "shares" else facts.currency,
+                "accounting_standard": _TAXONOMY_TO_STANDARD.get(best.taxonomy or facts.taxonomy, ""),
+                "fiscal_year": best.fiscal_year, "fiscal_period": best.fiscal_period,
+                "period_kind": best.period_kind, "value_origin": "disclosed",
+                "form": best.form, "audited": best.audited,
+                "start_date": best.start_date, "end_date": best.end_date,
+                "filed_date": best.filed_date, "accession": best.accession,
+                "tag_used": best.tag,
+            }
+        result = {
+            "ticker": facts.ticker, "name": facts.name, "cik": facts.cik,
+            "entity_type": facts.entity_type, "taxonomy": facts.taxonomy,
             "currency": facts.currency,
             "accounting_standard": _TAXONOMY_TO_STANDARD.get(facts.taxonomy, ""),
-            "source": "edgar",
-            "source_tier": "primary",
-            "audited": True,  # LANE 1: XBRL data from annual reports (10-K / 20-F)
-            "metrics": {},
+            "source": "edgar", "source_tier": "primary",
+            "audited": bool(metrics) and all(m["audited"] for m in metrics.values()),
+            "requested_period": {"fiscal_year": fiscal_year, "fiscal_period": fp,
+                                 "period_start": period_start, "period_end": period_end},
+            "missing_metrics": sorted(set(facts.facts) - set(metrics)),
+            "metrics": metrics,
         }
-
-        for field_name, points in facts.facts.items():
-            # Filter by requested period if specified
-            filtered = points
-            if fiscal_year:
-                filtered = [p for p in points if p.end_date and p.end_date[:4] == str(fiscal_year)]
-            if fiscal_period != "FY":
-                filtered = [p for p in filtered if p.fiscal_period == fiscal_period]
-
-            if not filtered:
-                # Fallback: get the latest available
-                filtered = points
-
-            if filtered:
-                best = filtered[0]
-                result["metrics"][field_name] = {
-                    "value": best.value,
-                    "currency": facts.currency,
-                    "accounting_standard": _TAXONOMY_TO_STANDARD.get(facts.taxonomy, ""),
-                    "fiscal_year": best.fiscal_year,
-                    "fiscal_period": best.fiscal_period,
-                    "form": best.form,
-                    "audited": best.audited,
-                    "start_date": best.start_date,
-                    "end_date": best.end_date,
-                    "filed_date": best.filed_date,
-                    "accession": best.accession,
-                    "tag_used": best.tag,
-                }
-
+        if blocked:
+            result.update(conflicts=blocked, needs_evidence=True)
+        if not metrics:
+            result.update(success=False, error="conflict" if blocked else "period_unavailable",
+                          needs_evidence=True)
         return result

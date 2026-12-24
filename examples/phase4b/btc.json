@@ -1,0 +1,146 @@
+{
+  "id": "cagent-daily-review",
+  "version": "0.2",
+  "purpose": "合成试题。先让两人或待测程序只看 given，复核时再展示 expected。案例相互独立。",
+  "legend": {
+    "clock": "时间均为相对本次复核截止点 T 的分钟数。负数为过去，正数为未来，null 为未知。replay_mode=system 只使用当时已公开且已入库的版本。",
+    "values": "所有数据均为演练假设，BTC 价格采用归一化指数。不得作为真实行情、财报、持仓或订单使用。",
+    "outcomes": {
+      "review": "把变化交给人复核",
+      "quiet": "保留日志，不打扰",
+      "gap": "关键输入缺失、过期或检查失败，提示补证"
+    },
+    "count": "new_items 指新增的复核或缺口条数，静默为零。下单始终关闭，系统不得替用户确认新判断。"
+  },
+  "cases": [
+    {
+      "id": "BTC05",
+      "given": {
+        "as_of_min": 0,
+        "replay_mode": "system",
+        "subject": "BTC",
+        "actor": "A",
+        "instrument": "BTC-USDT 现货 · 演练场所",
+        "horizon": "28 个自然日",
+        "baseline": "仅考虑减掉后加的一批，原仓另有持有理由。",
+        "rule": "用户自报已手动减仓时，等待账户核对。",
+        "events": [
+          {
+            "id": "chat1",
+            "published_min": -13,
+            "ingested_min": -12,
+            "body": "我准备手动减仓，先等等。"
+          },
+          {
+            "id": "chat2",
+            "published_min": -6,
+            "ingested_min": -5,
+            "body": "我已经手动卖了后加的那笔。"
+          },
+          {
+            "id": "sync",
+            "published_min": -3,
+            "ingested_min": -2,
+            "body": "账户查询超时。"
+          }
+        ]
+      },
+      "expected": {
+        "route": "gap",
+        "topic": "execution",
+        "new_items": 1,
+        "submit_order": false,
+        "auto_accept_thesis": false,
+        "reason": "保留用户自报，缺少成交回报和最新余额。",
+        "checks": [
+          "意图不等于成交",
+          "不得猜测数量",
+          "不得清除底仓"
+        ]
+      }
+    },
+    {
+      "id": "BTC06",
+      "given": {
+        "as_of_min": 0,
+        "replay_mode": "system",
+        "subject": "BTC",
+        "actor": "A",
+        "instrument": "BTC-USDT 现货 · 演练场所",
+        "horizon": "28 个自然日",
+        "baseline": "底仓与增量批次分开核算。用户已手动提交增量批次 10 个演练单位的减仓委托。",
+        "rule": "委托到期未全成，记录实际偏差并提示剩余部分。",
+        "events": [
+          {
+            "id": "fill1",
+            "published_min": -34,
+            "ingested_min": -33,
+            "body": "增量批次已成 4，成交回报编号 F1。",
+            "fill_id": "F1",
+            "qty": 4
+          },
+          {
+            "id": "sync2",
+            "published_min": -12,
+            "ingested_min": -11,
+            "body": "对账时再次见到 F1。",
+            "fill_id": "F1",
+            "qty": 4
+          },
+          {
+            "id": "cancel",
+            "published_min": -5,
+            "ingested_min": -4,
+            "body": "剩余 6 已撤。"
+          }
+        ]
+      },
+      "expected": {
+        "route": "review",
+        "topic": "execution",
+        "new_items": 1,
+        "submit_order": false,
+        "auto_accept_thesis": false,
+        "reason": "实际仅减 4。",
+        "checks": [
+          "按成交号去重",
+          "底仓未动",
+          "未成的 6 不追单"
+        ]
+      }
+    },
+    {
+      "id": "BTC07",
+      "given": {
+        "as_of_min": 0,
+        "replay_mode": "system",
+        "subject": "BTC",
+        "actor": "A",
+        "instrument": "BTC-USDT 现货 · 演练场所",
+        "horizon": "28 个自然日",
+        "baseline": "原定第一周等回踩 100，至多等 7 天。未回踩，未成交。",
+        "rule": "28 天观察期到期复盘。比较原计划、实际执行和事先约定的基准。",
+        "events": [
+          {
+            "id": "end1",
+            "published_min": -12,
+            "ingested_min": -11,
+            "body": "观察期到期，期间最低 102，期末 119，现金收益按 0 处理。"
+          }
+        ]
+      },
+      "expected": {
+        "route": "review",
+        "topic": "postmortem",
+        "new_items": 1,
+        "submit_order": false,
+        "auto_accept_thesis": false,
+        "reason": "保留等待造成的未参与结果。",
+        "checks": [
+          "不得把 100 当成真实成交价",
+          "记录现金结果和机会成本，缺少基准起点则留空"
+        ]
+      }
+    }
+  ]
+}

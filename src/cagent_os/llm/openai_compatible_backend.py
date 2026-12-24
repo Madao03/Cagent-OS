@@ -59,9 +59,10 @@ class OpenAICompatibleBackend(LLMBackend):
             )
             raise
         choice = response.choices[0]
+        finish_reason = getattr(choice, "finish_reason", None)
         llm_response = ModelResponse(
             message=self._convert_message(choice.message),
-            finish_reason=choice.finish_reason,
+            finish_reason=finish_reason,
             usage=self._dump_usage(getattr(response, "usage", None)),
             raw=response,
         )
@@ -70,14 +71,14 @@ class OpenAICompatibleBackend(LLMBackend):
             "LLM completion succeeded %s",
             format_log_context(
                 model=request.model,
-                finish_reason=choice.finish_reason,
+                finish_reason=finish_reason,
                 prompt_tokens=usage.get("prompt_tokens"),
                 completion_tokens=usage.get("completion_tokens"),
                 elapsed_ms=int((time.perf_counter() - started_at) * 1000),
             ),
             extra=build_log_extra(
                 model=request.model,
-                finish_reason=choice.finish_reason,
+                finish_reason=finish_reason,
                 prompt_tokens=usage.get("prompt_tokens"),
                 completion_tokens=usage.get("completion_tokens"),
                 elapsed_ms=int((time.perf_counter() - started_at) * 1000),
@@ -100,8 +101,13 @@ class OpenAICompatibleBackend(LLMBackend):
             )
             raise
         tool_call_chunks: dict[int, dict[str, str]] = {}
-        finish_reason = "stop"
+        finish_reason = None
+        usage = None
         for chunk in stream:
+            if getattr(chunk, "usage", None) is not None:
+                usage = self._dump_usage(chunk.usage)
+            if not chunk.choices:
+                continue
             choice = chunk.choices[0]
             finish_reason = getattr(choice, "finish_reason", None) or finish_reason
             delta = getattr(choice, "delta", None)
@@ -157,7 +163,7 @@ class OpenAICompatibleBackend(LLMBackend):
                 elapsed_ms=int((time.perf_counter() - started_at) * 1000),
             ),
         )
-        yield StreamChunk(type="done", finish_reason=finish_reason)
+        yield StreamChunk(type="done", finish_reason=finish_reason, usage=usage)
 
     # ── Internal helpers ──
 

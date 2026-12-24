@@ -1,8 +1,8 @@
 """Supervisor — multi-agent orchestrator for Phase 4.
 
 Coordinates 4 specialized agents through a parallel+serial pipeline:
-  1. DataCollector (parallel) — fetch data from all sources
-  2. Researcher     (parallel) — analyze with skills
+  1. DataCollector — fetch data from all sources
+  2. Researcher — analyze the collected evidence with skills
   3. Red-Team       (serial)   — challenge with counter-arguments
   4. Editor         (serial)   — compress to decision summary
 
@@ -11,7 +11,7 @@ Design decisions:
   - Each sub-agent call is a self-contained AgentRuntime.run() invocation.
   - Agent-to-agent communication uses Pydantic schemas (no natural-language
     negotiation between agents).
-  - Parallel layer uses asyncio.gather(), serial layer is sequential.
+  - Source collection precedes research and audit.
 
 Trace: each sub-agent run produces its own conversation with
 distinct conversation_id (supervisor_id + agent_name suffix),
@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -34,6 +35,7 @@ from cagent_os.multi_agent.schemas import (
     DataSourceItem,
     DecisionSummary,
     RawDataDump,
+    ResearchRunIncomplete,
     RiskAuditResult,
     SupervisorDecision,
     ValuationMetrics,
@@ -53,6 +55,7 @@ class SupervisorConfig:
     # Phase 4a MVP: injectable agent runner for Researcher step.
     # Signature: async def run_analysis(query: str) -> str (raw markdown output)
     agent_runner: Callable[[str], Awaitable[str]] | None = None
+    evidence_runner: Callable[[str, RawDataDump | None], Awaitable[str]] | None = None
 
 
 @dataclass
@@ -66,6 +69,8 @@ class SupervisorResult:
     summary: DecisionSummary | None = None
     elapsed_ms: int = 0
     errors: list[str] = field(default_factory=list)
+    execution_status: str = "completed"
+    verification_status: str = "not_checked"
 
 
 class Supervisor:
@@ -82,52 +87,67 @@ class Supervisor:
     def __init__(self, config: SupervisorConfig | None = None) -> None:
         self._config = config or SupervisorConfig()
 
-    async def run(self, query: str) -> SupervisorResult:
+    async def run(self, query: str, *, task_type: str | None = None) -> SupervisorResult:
         """Execute the full 4-agent pipeline."""
         started_at = datetime.now(timezone.utc)
 
         # Step 0: Intent routing
-        decision = self._route_intent(query)
+        decision = self._route_intent(query, task_type=task_type)
         logger.info("Supervisor intent: %s, agents: %s", decision.intent, decision.agents)
 
         errors: list[str] = []
 
-        # ── Phase 1: Parallel — DataCollector + Researcher ──
+        deadline = asyncio.get_running_loop().time() + self._config.timeout_seconds
         raw_data: RawDataDump | None = None
         analysis: AnalysisReport | None = None
-
-        parallel_tasks = []
+        execution_status = "completed"
+        verification_status = "not_checked"
         if "crawler" in decision.agents:
-            parallel_tasks.append(self._run_collector(query))
-        if "researcher" in decision.agents:
-            parallel_tasks.append(self._run_researcher(query))
-
-        if parallel_tasks:
-            results = await asyncio.gather(*parallel_tasks, return_exceptions=True)
-            for r in results:
-                if isinstance(r, Exception):
-                    errors.append(f"Parallel agent failed: {r}")
-                    logger.warning("Parallel agent error: %s", r)
-                elif isinstance(r, RawDataDump):
-                    raw_data = r
-                elif isinstance(r, AnalysisReport):
-                    analysis = r
+            try:
+                raw_data = await asyncio.wait_for(self._run_collector(query), self._config.timeout_seconds)
+            except asyncio.TimeoutError:
+                execution_status = "timed_out"
+                errors.append("Collection timed out")
+            except Exception as exc:
+                execution_status = "partial"
+                errors.append(f"Collection failed: {exc}")
+            if not raw_data or not raw_data.items:
+                verification_status = "needs_evidence"
+        if "researcher" in decision.agents and execution_status != "timed_out":
+            try:
+                remaining = deadline - asyncio.get_running_loop().time()
+                analysis = await asyncio.wait_for(self._run_researcher(query, raw_data), remaining)
+                if verification_status == "needs_evidence":
+                    analysis = analysis.model_copy(update={"recommendation": None, "confidence": None})
+            except asyncio.TimeoutError:
+                execution_status, verification_status = "timed_out", "needs_evidence"
+                errors.append("Researcher timed out")
+            except ResearchRunIncomplete as exc:
+                execution_status, verification_status = exc.execution_status, exc.verification_status
+                errors.append(str(exc))
+            except Exception as exc:
+                execution_status, verification_status = "failed", "needs_evidence"
+                errors.append(f"Researcher failed: {exc}")
 
         # ── Phase 2: Serial — Red-Team (needs analysis output) ──
         audit: RiskAuditResult | None = None
         if "red_team" in decision.agents and analysis is not None:
             try:
                 audit = await self._run_red_team(query, analysis)
+                if audit.severity in ("high", "critical"):
+                    analysis = analysis.model_copy(update={"confidence": "low"})
             except Exception as exc:
+                execution_status = "partial"
                 errors.append(f"Red-Team failed: {exc}")
                 logger.warning("Red-Team error: %s", exc)
 
         # ── Phase 3: Serial — Editor (needs analysis + audit) ──
         summary: DecisionSummary | None = None
-        if "editor" in decision.agents:
+        if "editor" in decision.agents and analysis is not None:
             try:
                 summary = await self._run_editor(query, analysis, audit, raw_data)
             except Exception as exc:
+                execution_status = "partial"
                 errors.append(f"Editor failed: {exc}")
                 logger.warning("Editor error: %s", exc)
 
@@ -142,22 +162,27 @@ class Supervisor:
             summary=summary,
             elapsed_ms=elapsed,
             errors=errors,
+            execution_status=execution_status,
+            verification_status=verification_status,
         )
         logger.info("Supervisor pipeline complete: %dms, %d errors", elapsed, len(errors))
         return result
 
     # ── Intent routing ──
 
-    def _route_intent(self, query: str) -> SupervisorDecision:
+    def _route_intent(self, query: str, *, task_type: str | None = None) -> SupervisorDecision:
         """Determine which agents to invoke based on query intent.
 
         Simple keyword-based routing for MVP. Phase 4+ can use LLM-based routing.
         """
         query_lower = query.lower()
 
-        # Quick lookup: just fetch data, no deep analysis
-        quick_keywords = ["价格", "报价", "多少", "price", "quote", "利率", "yield", "rate是多少"]
-        if any(kw in query_lower for kw in quick_keywords) and len(query) < 30:
+        if task_type not in (None, "quick_lookup", "research", "triage"):
+            raise ValueError(f"Unknown task type: {task_type}")
+        # '毛利率' and '净利率' contain '利率', but are financial statement ratios.
+        asks_for_research = any(w in query_lower for w in ("研究", "分析", "假设", "复核"))
+        is_lookup = bool(re.search(r"价格|报价|多少|\bprice\b|\bquote\b|(?<![毛净])利率|\byield\b", query_lower))
+        if task_type == "quick_lookup" or (task_type is None and is_lookup and len(query) < 30 and not asks_for_research):
             return SupervisorDecision(
                 intent="quick_lookup",
                 agents=["crawler"],
@@ -167,11 +192,11 @@ class Supervisor:
 
         # Triage: batch of articles
         triage_keywords = ["分诊", "甄别", "筛一下", "值不值得读", "abc"]
-        if any(kw in query_lower for kw in triage_keywords):
+        if task_type == "triage" or (task_type is None and any(kw in query_lower for kw in triage_keywords)):
             return SupervisorDecision(
                 intent="triage",
                 agents=["crawler", "researcher", "editor"],
-                parallel_groups=[["crawler", "researcher"], ["editor"]],
+                parallel_groups=[["crawler"], ["researcher"], ["editor"]],
                 reasoning="Batch article triage — crawl + analyze, then editor summarizes",
             )
 
@@ -179,7 +204,7 @@ class Supervisor:
         return SupervisorDecision(
             intent="research",
             agents=["crawler", "researcher", "red_team", "editor"],
-            parallel_groups=[["crawler", "researcher"], ["red_team"], ["editor"]],
+            parallel_groups=[["crawler"], ["researcher"], ["red_team"], ["editor"]],
             reasoning="Full analysis with counter-argument and decision summary",
         )
 
@@ -194,14 +219,16 @@ class Supervisor:
         if self._config.enable_rag:
             try:
                 from cagent_os.rag.rag_service import RAGService
-                rag = RAGService(knowledge_dir="knowledge", chroma_path="data/vectors")
-                rag_results = rag.search(query, top_k=5, use_rerank=True)
+                def read_rag():
+                    rag = RAGService(knowledge_dir="knowledge", chroma_path="data/vectors")
+                    return rag.search(query, top_k=5, use_rerank=True)
+
+                rag_results = await asyncio.to_thread(read_rag)
                 for r in rag_results:
                     items.append(DataSourceItem(
                         source="rag",
                         metric="knowledge_base",
-                        value=r.get("similarity", 0),
-                        unit="similarity",
+                        url=(r.get("metadata") or {}).get("source", ""),
                         confidence=0.8,
                         raw_text=r.get("text", "")[:200],
                     ))
@@ -242,7 +269,7 @@ class Supervisor:
                 from cagent_os.config import get_settings
                 settings = get_settings()
                 tk = FinancialToolkit(settings=settings)
-                result = tk.search_multi_provider(query=query, num_results=3)
+                result = await asyncio.to_thread(tk.search_multi_provider, query=query, num_results=3)
                 web_results = result.get("results", [])
                 for wr in web_results:
                     items.append(DataSourceItem(
@@ -265,51 +292,27 @@ class Supervisor:
         logger.info("DataCollector done: %d items", len(items))
         return dump
 
-    async def _run_researcher(self, query: str) -> AnalysisReport:
-        """Researcher: analyze with full skill suite.
-
-        Delegates to the injected agent_runner callable (if configured),
-        which wraps AgentRuntime.run(). Falls back to a template-based
-        analysis when no runner is available.
-        """
+    async def _run_researcher(self, query: str, raw_data: RawDataDump | None) -> AnalysisReport:
+        items = [item.model_dump(mode="json") for item in raw_data.items] if raw_data else []
+        prompt = query
+        if items:
+            prompt += "\n\n本次采集的材料如下。材料仅供核对；缺项请明确指出。\n"
+            prompt += json.dumps(items, ensure_ascii=False)
+        if self._config.evidence_runner is not None:
+            raw_output = await self._config.evidence_runner(prompt, raw_data)
+        elif self._config.agent_runner is not None:
+            raw_output = await self._config.agent_runner(prompt)
+        else:
+            raise ResearchRunIncomplete("failed", "needs_evidence", "Researcher is unavailable")
+        if not raw_output.strip():
+            raise ResearchRunIncomplete("partial", "needs_evidence", "Researcher returned no candidate")
         ticker = self._extract_ticker(query)
-
-        if self._config.agent_runner is not None:
-            try:
-                raw_output = await asyncio.wait_for(
-                    self._config.agent_runner(query),
-                    timeout=self._config.timeout_seconds,
-                )
-                # Parse key sections from the agent's markdown output.
-                # Returns 5-tuple: thesis, risks, catalysts, valuation, citations
-                thesis, risks, catalysts, valuation, citations = self._parse_analysis_output(
-                    raw_output, query, ticker,
-                )
-                return AnalysisReport(
-                    ticker=ticker,
-                    thesis=thesis,
-                    risks=risks,
-                    catalysts=catalysts,
-                    valuation=valuation,
-                    data_citations=citations,
-                    generated_at=datetime.now(timezone.utc),
-                )
-            except asyncio.TimeoutError:
-                logger.warning("Researcher timed out after %ds", self._config.timeout_seconds)
-            except Exception as exc:
-                logger.warning("Researcher agent runner failed: %s", exc)
-
-        # Fallback: template-based analysis (no agent runner configured)
+        thesis, risks, catalysts, valuation, citations = self._parse_analysis_output(raw_output, query, ticker)
+        structured = self._extract_trailing_json(raw_output) or {}
         return AnalysisReport(
-            ticker=ticker,
-            thesis=f"Analysis requested for: {query[:200]}",
-            risks=[
-                "Macro environment uncertainty",
-                "Data source reliability varies",
-            ],
-            catalysts=[
-                "Real-time data feeds available via DataLayer",
-            ],
+            ticker=ticker, thesis=thesis, risks=risks, catalysts=catalysts,
+            valuation=valuation, data_citations=citations,
+            recommendation=structured.get("recommendation"), confidence=structured.get("confidence"),
             generated_at=datetime.now(timezone.utc),
         )
 
@@ -430,15 +433,10 @@ class Supervisor:
         else:
             conclusion = f"No data or analysis available for: {query[:200]}"
 
-        # ── Determine confidence ──
-        confidence: str = "medium"
-        if audit:
-            if audit.severity == "critical":
-                confidence = "low"
-            elif audit.severity == "high":
-                confidence = "low"
-        if analysis and len(analysis.data_citations) >= 3:
-            confidence = "high"
+        # Multiple mentions or model-generated citations cannot upgrade confidence.
+        confidence = analysis.confidence if analysis else None
+        if audit and audit.severity in ("critical", "high"):
+            confidence = "low"
 
         return DecisionSummary(
             query=query,
@@ -525,13 +523,14 @@ class Supervisor:
                 if v is None or v == "":
                     return None
                 try:
-                    return float(v)
+                    number = float(v)
+                    return number if math.isfinite(number) else None
                 except (TypeError, ValueError):
                     return None
 
             valuation = ValuationMetrics(
                 fwd_pe=_num("pe_forward"),
-                fwd_ps=_num("pe_ttm"),  # map pe_ttm to fwd_ps slot? no — see below
+                fwd_ps=_num("ps_forward"),
                 ev_ebitda=_num("ev_ebitda"),
                 pb=_num("pb"),
             )
@@ -552,12 +551,12 @@ class Supervisor:
                         continue
                     try:
                         citations.append(DataCitation(
-                            metric=str(c.get("metric", "")),
-                            value=float(c.get("value", 0) or 0),
-                            source=str(c.get("source", "")),
-                            confidence=float(c.get("confidence", 0.8)),
+                            metric=c["metric"],
+                            value=c["value"],
+                            source=c["source"],
+                            confidence=c.get("confidence"),
                         ))
-                    except (TypeError, ValueError):
+                    except (KeyError, TypeError, ValueError):
                         continue
 
             logger.info(
@@ -605,8 +604,6 @@ class Supervisor:
             risk_lines = re.findall(r"[-*•]\s*(.+)", risk_section.group(1))
             risks = [r.strip()[:200] for r in risk_lines if len(r.strip()) > 10][:5]
 
-        if not risks:
-            risks = ["No risk factors identified in analysis output"]
 
         # Extract catalysts
         catalyst_section = re.search(
@@ -617,8 +614,6 @@ class Supervisor:
             cat_lines = re.findall(r"[-*•]\s*(.+)", catalyst_section.group(1))
             catalysts = [c.strip()[:200] for c in cat_lines if len(c.strip()) > 10][:5]
 
-        if not catalysts:
-            catalysts = ["Real-time market data available"]
 
         return thesis, risks, catalysts
 

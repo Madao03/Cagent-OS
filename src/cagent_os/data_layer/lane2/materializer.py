@@ -22,7 +22,7 @@ _DEFAULT_DB = "data/edgar_release.db"
 
 # ★ Bump this when extractor/classifier logic changes.
 # Cached entries with a lower version are silently invalidated (cache miss → re-extract).
-SCHEMA_VERSION = 4  # v4: add source_tier to cached result
+SCHEMA_VERSION = 6  # v6: interim statement columns and signed consolidated net results
 
 _CREATE_TABLE = """
 CREATE TABLE IF NOT EXISTS edgar_release_cache (
@@ -147,8 +147,8 @@ class EdgarReleaseStore:
             conn.row_factory = sqlite3.Row
             rows = conn.execute(
                 "SELECT ticker, quarter_end, accession, filing_date, conf, extracted_at "
-                "FROM edgar_release_cache WHERE ticker=? ORDER BY quarter_end",
-                (ticker.upper(),),
+                "FROM edgar_release_cache WHERE ticker=? AND schema_version >= ? ORDER BY quarter_end",
+                (ticker.upper(), SCHEMA_VERSION),
             ).fetchall()
         return [dict(r) for r in rows]
 
@@ -156,8 +156,8 @@ class EdgarReleaseStore:
         """Check if a specific quarter is cached."""
         with sqlite3.connect(self._db_path) as conn:
             row = conn.execute(
-                "SELECT 1 FROM edgar_release_cache WHERE ticker=? AND quarter_end=?",
-                (ticker.upper(), quarter_end),
+                "SELECT 1 FROM edgar_release_cache WHERE ticker=? AND quarter_end=? AND schema_version >= ?",
+                (ticker.upper(), quarter_end, SCHEMA_VERSION),
             ).fetchone()
         return row is not None
 
@@ -165,5 +165,5 @@ class EdgarReleaseStore:
         """Total cached entries."""
         with sqlite3.connect(self._db_path) as conn:
             return conn.execute(
-                "SELECT COUNT(*) FROM edgar_release_cache"
+                "SELECT COUNT(*) FROM edgar_release_cache WHERE schema_version >= ?", (SCHEMA_VERSION,)
             ).fetchone()[0]

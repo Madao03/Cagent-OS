@@ -6,16 +6,16 @@ is marked unhealthy for 5 minutes, during which fetch() returns
 immediately with an error (no network call) to avoid burning time
 on a rate-limited source.
 
-For price metrics only, a fallback to akshare US stock daily is
-provided — see _try_akshare_fallback().
+Explicit US daily requests can use akshare instead of live ticker.info.
 """
 
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
+import math
 import time
+from datetime import date
 from typing import Any
 
 import yfinance as yf
@@ -60,8 +60,8 @@ _INFO_KEY_MAP: dict[str, str] = {
     "currency": "currency",
 }
 
-# Metrics that akshare can provide as fallback (price-only)
-_PRICE_METRICS = {"price", "previous_close", "open", "day_high", "day_low"}
+# A daily close is not a live quote. Only substitute like-for-like fields.
+_DAILY_FIELDS = {"previous_close": "close", "open": "open", "day_high": "high", "day_low": "low"}
 
 
 class YFinanceAdapter(DataSourceAdapter):
@@ -109,76 +109,80 @@ class YFinanceAdapter(DataSourceAdapter):
                 raw_response={"error": "missing ticker parameter"},
             )
 
-        # Circuit breaker: skip yfinance entirely if tripped
+        # ticker.info is a live snapshot. A request for an exact trading
+        # session must not depend on whether that snapshot is reachable.
+        if metric in _DAILY_FIELDS or metric == "price":
+            if any(k in params for k in ("session_date", "previous_session_date", "adjust", "interval")):
+                bar = await self._try_akshare_fallback(ticker, metric, params)
+                return bar or RawData(
+                    source=self.name, metric=metric, value=None,
+                    raw_response={"error": "no_matching_bar", "needs_evidence": True},
+                )
+
         if self._is_breaker_open():
-            logger.debug("yfinance circuit breaker open, skipping %s/%s", ticker, metric)
-            # Try akshare fallback for price metrics
-            if metric in _PRICE_METRICS:
-                fb = await self._try_akshare_fallback(ticker, metric)
-                if fb is not None:
-                    return fb
             return RawData(
                 source=self.name, metric=metric, value=None,
-                raw_response={"error": "circuit_breaker_open",
-                              "detail": "yfinance rate-limited, retry later"},
+                raw_response={"error": "circuit_breaker_open", "needs_evidence": True},
             )
 
         try:
             data = await asyncio.to_thread(self._fetch_sync, ticker, metric)
             if data.value is None:
-                # yfinance returned but no data — counts as failure for CB
                 self._record_failure()
-                # Try akshare fallback for price metrics
-                if metric in _PRICE_METRICS:
-                    fb = await self._try_akshare_fallback(ticker, metric)
-                    if fb is not None:
-                        return fb
             else:
                 self._record_success()
             return data
         except Exception as exc:
             logger.warning("yfinance fetch failed: %s/%s — %s", ticker, metric, exc)
             self._record_failure()
-            # Try akshare fallback for price metrics
-            if metric in _PRICE_METRICS:
-                fb = await self._try_akshare_fallback(ticker, metric)
-                if fb is not None:
-                    return fb
             return RawData(
                 source=self.name, metric=metric, value=None,
                 raw_response={"error": str(exc)},
             )
 
-    async def _try_akshare_fallback(self, ticker: str, metric: str) -> RawData | None:
-        """Fallback to akshare US stock daily for price metrics.
+    async def _try_akshare_fallback(
+        self, ticker: str, metric: str, request: dict[str, Any] | None = None,
+    ) -> RawData | None:
+        """An explicit trading session and price basis are required to substitute a bar."""
+        request = request or {}
+        field = _DAILY_FIELDS.get(metric)
+        if (not field or str(request.get("market", "")).lower() != "us"
+                or request.get("interval") not in {"1d", "daily"}
+                or request.get("adjust") not in {"", "raw", "none"}):
+            return None
+        try:
+            session = date.fromisoformat(str(request.get("session_date", "")))
+            if metric == "previous_close":
+                # Calendar supplied by the caller. Do not assume the previous
+                # row was the previous trading day when the feed has gaps.
+                previous = date.fromisoformat(str(request.get("previous_session_date", "")))
+                if previous >= session:
+                    return None
+                session = previous
+        except ValueError:
+            return None
 
-        Returns the latest close price mapped to the requested metric.
-        Returns None if akshare also fails.
-        """
         try:
             import akshare as ak
-            df = await asyncio.to_thread(ak.stock_us_daily, symbol=ticker, adjust="qfq")
+            df = await asyncio.to_thread(ak.stock_us_daily, symbol=ticker, adjust="")
             if df is None or len(df) == 0:
                 return None
-            last = df.iloc[-1]
-            close = float(last.get("close", 0))
-            if close == 0:
+            rows = df[df["date"].astype(str).str[:10] == session.isoformat()]
+            if len(rows) != 1:
                 return None
-            date_str = str(last.get("date", ""))
-            logger.info("yfinance → akshare fallback OK: %s close=$%.2f (%s)",
-                        ticker, close, date_str)
+            value = float(rows.iloc[0][field])
+            if not math.isfinite(value) or value <= 0:
+                return None
             return RawData(
-                source="akshare-us",
-                metric=metric,
-                value=close,
+                source="akshare-us", metric=metric, value=value,
                 raw_response={
-                    "original_source": "akshare_stock_us_daily",
-                    "price_as_of": date_str,
-                    "note": "fallback from yfinance (circuit breaker or failure)",
+                    "original_source": "akshare_stock_us_daily", "field": field,
+                    "interval": "1d", "market": "us", "adjust": "raw",
+                    "price_as_of": session.isoformat(), "degraded_from": self.name,
                 },
             )
         except Exception as exc:
-            logger.debug("akshare US fallback also failed: %s — %s", ticker, exc)
+            logger.debug("akshare US fallback also failed: %s", exc)
             return None
 
     def _fetch_sync(self, ticker: str, metric: str) -> RawData:
@@ -190,7 +194,13 @@ class YFinanceAdapter(DataSourceAdapter):
             value = info.get(key)
             return RawData(
                 source=self.name, metric=metric, value=value,
-                raw_response={k: info.get(k) for k in [key, "symbol", "shortName", "exchange"]},
+                raw_response={k: info[k] for k in (
+                    key, "symbol", "ticker", "shortName", "exchange", "market", "currency",
+                    "interval", "adjust", "price_as_of", "unit", "fiscal_year", "fiscalYear",
+                    "fiscal_period", "fiscalPeriod", "period_start", "period_end",
+                    "start_date", "end_date", "periodStart", "periodEnd", "basis",
+                    "accounting_standard", "period_kind", "original_source",
+                ) if k in info},
             )
 
         if metric == "full_quote":

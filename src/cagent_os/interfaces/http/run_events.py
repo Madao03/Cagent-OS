@@ -89,6 +89,9 @@ def project_stream_payload(event: JournalEntry, *, conversation_id: str) -> dict
     elif event.type == "run.completed":
         payload["phase"] = "done"
         payload["summary"] = "Run completed."
+        if event.data.get("execution_status") == "partial":
+            payload["phase"] = "partial"
+            payload["summary"] = "Run ended with a partial result."
     elif event.type == "run.provenance":
         payload["phase"] = "provenance"
         payload["summary"] = "Provenance data available."

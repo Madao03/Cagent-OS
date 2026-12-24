@@ -127,6 +127,22 @@ class TestCrossCompany:
 
 class TestHelpers:
 
+    @pytest.fixture
+    def adapter(self, monkeypatch):
+        """Exercise actual symbol parsing and CIK padding without requesting SEC."""
+        class Response:
+            status_code = 200
+
+            def json(self):
+                return {
+                    "0": {"ticker": "AAPL", "cik_str": 320193},
+                    "1": {"ticker": "NVDA", "cik_str": 1045810},
+                }
+
+        monkeypatch.setattr("cagent_os.data_layer.adapters.edgar_adapter.requests.get",
+                            lambda *args, **kwargs: Response())
+        return EdgardAdapter()
+
     def test_tag_aliases_cover_key_metrics(self):
         """确保 alias 表覆盖所有核心指标"""
         required = {"revenue", "net_income", "eps_diluted", "total_assets", "operating_cash_flow"}

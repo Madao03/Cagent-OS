@@ -92,7 +92,7 @@ class DataLayer:
         self._cache[cache_key] = (time.time(), raw)
         return raw
 
-    async def fetch_verified(self, ticker: str, metric: str) -> VerifiedMetric:
+    async def fetch_verified(self, ticker: str, metric: str, **period: Any) -> VerifiedMetric:
         """Cross-validate any metric across registered adapters.
 
         Runs a health check first, then validates across all available
@@ -142,7 +142,7 @@ class DataLayer:
         validator = MetricCrossValidator(*(_CachedSource(s) for s in sources))
         try:
             result = await asyncio.wait_for(
-                validator.verify(ticker, metric), timeout=25,
+                validator.verify(ticker, metric, **period), timeout=25,
             )
         except asyncio.TimeoutError:
             result = VerifiedMetric(

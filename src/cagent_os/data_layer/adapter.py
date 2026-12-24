@@ -21,6 +21,9 @@ class RawData:
     value: Any
     raw_response: dict[str, Any] | None = None
     fetched_at: str = ""
+    # Optional metadata from the exact nested row used by the provider.
+    # Keep it separate so an inconsistent envelope cannot hide a mismatch.
+    row_metadata: dict[str, Any] | None = None
 
 
 class StatusSource(ABC):

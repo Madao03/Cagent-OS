@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 import re
+from calendar import monthrange
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -135,6 +136,18 @@ class EarningsReleaseExtractor:
         "operating income", "operating loss", "operating expenses",
         "net income", "net loss", "net profit",
         "earnings per share", "eps",
+    }
+
+    OPERATING_RESULT_LABELS = {
+        "operating income", "operating loss", "operating profit",
+        "income from operations", "loss from operations", "profit from operations",
+        "operating income (loss)", "operating (loss) income",
+        "income (loss) from operations", "(loss) income from operations",
+    }
+
+    NET_RESULT_LABELS = {
+        "net income", "net loss", "net profit", "net income (loss)",
+        "net (loss) income", "net profit (loss)", "net (loss) profit",
     }
 
     # Period header patterns
@@ -593,18 +606,19 @@ class EarningsReleaseExtractor:
                 period_type = ptype
                 break
 
-        # For fiscal_year tables, the month/day is often in a shared colspan
-        # header like "For the Year Ended December 31" — not column-specific.
-        # Extract it as a fallback for year-only columns.
+        # An annual or interim table can put the common month/day in a
+        # spanning heading, then a year and currency in each value column.
         shared_month_day = None
-        if period_type == "fiscal_year":
-            md_match = re.search(
-                r"(January|February|March|April|May|June|July|August|"
-                r"September|October|November|December)\s+(\d{1,2})",
-                table_text, re.IGNORECASE,
+        if period_type in {"fiscal_year", "half_year"}:
+            headings = " ".join(row.get_text(" ", strip=True) for row in rows[:4])
+            match = re.search(
+                r"(?:six months|twelve months|year)\s+ended\s+"
+                r"((?:January|February|March|April|May|June|July|August|"
+                r"September|October|November|December)\s+\d{1,2})",
+                headings, re.IGNORECASE,
             )
-            if md_match:
-                shared_month_day = md_match.group()
+            if match:
+                shared_month_day = match.group(1)
 
         # Step 1: Scan header rows to find date+currency positions
         # Build map: col_index → {date, currency}
@@ -645,12 +659,13 @@ class EarningsReleaseExtractor:
                 ):
                     col_month_day[ci] = date
 
-                # Try standalone year ("2024")
-                if re.match(r"^(20\d{2})$", text):
-                    col_year[ci] = text
+                # SEC tables sometimes stack a year and RMB within one td.
+                year = re.fullmatch(r"(20\d{2})(?:\s*(?:RMB|CNY|US\$|USD))?", text, re.I)
+                if year:
+                    col_year[ci] = year.group(1)
 
                 # Currency
-                if "rmb" in text.lower() or "renminbi" in text.lower():
+                if "rmb" in text.lower() or "renminbi" in text.lower() or "cny" in text.lower():
                     col_currencies[ci] = "CNY"
                 elif "us$" in text.lower() or "usd" in text.lower():
                     col_currencies[ci] = "USD"
@@ -698,6 +713,8 @@ class EarningsReleaseExtractor:
             if key not in logical_cols:
                 end_date = date
                 start_date = self._derive_start_date(end_date, period_type)
+                if not start_date:
+                    continue
                 logical_cols[key] = {
                     "end_date": end_date,
                     "start_date": start_date,
@@ -811,17 +828,29 @@ class EarningsReleaseExtractor:
                 year = end.year - 1
                 return f"{year}-{month + 1:02d}-01" if month < 12 else f"{year + 1}-01-01"
             elif period_type == "half_year":
+                if end.day != monthrange(end.year, end.month)[1]:
+                    return ""  # A fiscal week calendar needs an explicit start.
                 month = end.month - 5
                 year = end.year
                 if month <= 0:
                     month += 12
                     year -= 1
-                return f"{year}-{month + 1:02d}-01"
+                return f"{year}-{month:02d}-01"
         except (ValueError, TypeError):
             pass
         return ""
 
     # ── S5b+S6: Row parsing + value binding ───────────────────
+
+    @staticmethod
+    def _column_positions(cells):
+        """Use physical columns for Notes, including a heading spanning two tds."""
+        pos = 0
+        for cell in cells:
+            span = str(cell.get("colspan", "1"))
+            width = int(span) if span.isdecimal() and 0 < len(span) <= 3 else 1
+            yield range(pos, pos + width), cell
+            pos += width
 
     def _parse_rows(self, table_info: dict, periods: list[dict]) -> list[FinancialRecord]:
         """Parse data rows and bind values to periods.
@@ -846,17 +875,24 @@ class EarningsReleaseExtractor:
             "total cost of products sold": "cost_of_sales",
             "gross profit": "gross_profit",
             "gross margin": "gross_profit",
-            "operating income": "operating_income",
-            "operating loss": "operating_income",
-            "operating expenses": "operating_income",
-            "net income": "net_income",
-            "net loss": "net_income",
-            "net profit": "net_income",
-            "net profit (loss)": "net_income",
             "basic and diluted net profit per share": "eps_diluted",
             "earnings per share": "eps_diluted",
             "diluted earnings per share": "eps_diluted",
         }
+
+        # Note references are numeric too. Align each physical cell with
+        # its heading before dropping empty spacers or merging parentheses.
+        note_columns = set()
+        for header in rows[:4]:
+            for columns, cell in self._column_positions(header.find_all(["td", "th"])):
+                if cell.get_text(strip=True).casefold() in {"note", "notes"}:
+                    note_columns.update(columns)
+
+        # Read the statement's own scale. An interim amount may be small
+        # and the thousand-unit note explicitly excludes per-share fields.
+        caption = next((el.get_text(" ", strip=True) for el in table.previous_siblings
+                        if isinstance(el, Tag) and el.get_text(strip=True)), "")
+        in_thousands = "amounts in thousands" in " ".join(caption.casefold().split())
 
         # Collect values by period
         period_values: dict[str, dict[str, float]] = {}
@@ -869,23 +905,37 @@ class EarningsReleaseExtractor:
             row_text = row.get_text(" ", strip=True).lower()
 
             # Find which metric this row is
-            metric_name = None
-            for keyword, unified in METRIC_MAP.items():
-                if keyword in row_text:
-                    metric_name = unified
-                    break
+            cells = row.find_all("td")
+            if note_columns:
+                cells = [c for cols, c in self._column_positions(cells) if note_columns.isdisjoint(cols)]
+            label = next((text for cell in cells if (text := cell.get_text(" ", strip=True))), "")
+            label = " ".join(label.casefold().split())
+            if label in self.OPERATING_RESULT_LABELS:
+                # Match the entire label: "Other non-operating income, net" is
+                # a distinct line item below the operating subtotal.
+                metric_name = "operating_income"
+            elif label in self.NET_RESULT_LABELS:
+                # Exclude attributable, per-share and non-GAAP lines below it.
+                metric_name = "net_income"
+            else:
+                metric_name = None
+                for keyword, unified in METRIC_MAP.items():
+                    if keyword in row_text:
+                        metric_name = unified
+                        break
 
             if not metric_name:
                 continue
 
             # Use row normalization to handle split cells ($, parens, etc.)
-            cells = row.find_all("td")
             values = self._extract_values_from_row(cells)  # [(pos, val), ...]
 
             # After row normalization, decorative cells are merged.
             # Values are in TABLE COLUMN ORDER (left to right as they appear).
             # We must match values to periods in the SAME order.
             non_null_values = [val for pos, val in values if val is not None]
+            if note_columns and len(non_null_values) != len(periods):
+                continue  # Do not shift another year's amount into an empty column.
 
             # Use periods in their detection order (order of header_cols,
             # which reflects left-to-right column position in the table).
@@ -914,7 +964,11 @@ class EarningsReleaseExtractor:
 
             # Determine value scale
             rev = metrics.get("revenue")
-            if rev is not None and rev > 1e6:
+            if in_thousands:
+                metrics = {k: v if k == "eps_diluted" else v * 1000 for k, v in metrics.items()}
+            elif p["period_type"] == "half_year":
+                continue  # An unlabelled interim scale cannot be inferred from the amounts.
+            elif rev is not None and rev > 1e6:
                 metrics = {k: v * 1000 if v else v for k, v in metrics.items()}
 
             # FX rate is parsed from footnote at extract() level,

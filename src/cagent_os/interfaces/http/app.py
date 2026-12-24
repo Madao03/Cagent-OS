@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 from uuid import uuid4
 
@@ -78,7 +79,30 @@ def _load_mcp_config(settings) -> list[dict]:
     return data.get("servers", [])
 
 
+def _mount_local_research(app: FastAPI) -> None:
+    from cagent_os.interfaces.http.routes_research import mount_research
+
+    root = os.environ.get("CAGENT_RESEARCH_ROOT")
+    workspace = os.environ.get("CAGENT_RESEARCH_WORKSPACE")
+    if not root or not workspace:
+        raise RuntimeError("Both CAGENT_RESEARCH_ROOT and CAGENT_RESEARCH_WORKSPACE are required")
+    mount_research(app, workspace=(Path(root), workspace))
+
+
 def create_app() -> FastAPI:
+    # Explicitly isolated candidate. Do not initialize the site backend, jobs
+    # or existing user stores in this mode.
+    if dual_root := os.environ.get("CAGENT_DUAL_ROOT"):
+        from cagent_os.research.dual import create_dual_app
+
+        return create_dual_app(Path(dual_root))
+
+    # Isolated local API: no legacy accounts, jobs, knowledge base or model backends.
+    if os.environ.get("CAGENT_RESEARCH_ONLY") == "1":
+        app = FastAPI(title="CagentOS Local Research", docs_url=None, redoc_url=None)
+        _mount_local_research(app)
+        return app
+
     settings = get_settings()
     configure_logging(debug=settings.debug)
 
@@ -406,6 +430,9 @@ def create_app() -> FastAPI:
     #   GET /static/*  → serve everything under static/
     static_dir = Path(__file__).resolve().parent / "static"
     if static_dir.exists():
+        # Keep the same relative theme links usable at / and /static/pages/landing.html.
+        app.mount("/paper", StaticFiles(directory=static_dir / "paper"), name="landing-paper")
+
         @app.get("/")
         async def serve_root():
             landing = static_dir / "pages" / "landing.html"
@@ -586,6 +613,10 @@ def create_app() -> FastAPI:
     # Opinion bank + message feedback API (user private + admin telemetry)
     from cagent_os.interfaces.http.routes_opinions import build_opinions_router
     app.include_router(build_opinions_router(_project_root / "data" / "opinions.db"))
+
+    # Existing servers stay unchanged unless a research workspace is configured.
+    if os.environ.get("CAGENT_RESEARCH_ROOT") or os.environ.get("CAGENT_RESEARCH_WORKSPACE"):
+        _mount_local_research(app)
 
     return app
 

@@ -1,0 +1,400 @@
+{
+  "scope": "One issuer, four source HTML files. Exact period, native currency and signed base-unit values. Gold rows: Total revenues and Loss from operations; no LLM, latency or investment-quality score.",
+  "baseline_revision": "d79b53ba587ecc306f45681ac4ba6c5f473a93bc",
+  "baseline": {
+    "extractor_sha256": "b5e7c31499ad9393f9f394236ee7c7f4be02c1d8fd98b028e291ba35eda7566f",
+    "passed_checks": 13,
+    "total_checks": 21,
+    "passed_cases": 1,
+    "total_cases": 6,
+    "samples": [
+      {
+        "fixture": "xpev_6k_fy2025q4_earnings.html",
+        "source": "https://www.sec.gov/Archives/edgar/data/1810997/000119312526117623/d270013dex991.htm",
+        "input_sha256": "15b3029f0aff8d6919f83a809b7e3e787b14ec131556f7a76faa662c24dee907",
+        "table_index": 33,
+        "period": [
+          "quarter",
+          "2025-10-01",
+          "2025-12-31"
+        ],
+        "checks": {
+          "exact_period_present": {
+            "expected": true,
+            "actual": true,
+            "pass": true
+          },
+          "currency": {
+            "expected": "CNY",
+            "actual": "CNY",
+            "pass": true
+          },
+          "revenue": {
+            "expected": 22253759000,
+            "actual": 22253759000.0,
+            "pass": true
+          },
+          "operating_income": {
+            "expected": -44258000,
+            "actual": 22173000.0,
+            "pass": false
+          }
+        },
+        "passed": false
+      },
+      {
+        "fixture": "xpev_6k_fy2025q4_earnings.html",
+        "source": "https://www.sec.gov/Archives/edgar/data/1810997/000119312526117623/d270013dex991.htm",
+        "input_sha256": "15b3029f0aff8d6919f83a809b7e3e787b14ec131556f7a76faa662c24dee907",
+        "table_index": 37,
+        "period": [
+          "fiscal_year",
+          "2025-01-01",
+          "2025-12-31"
+        ],
+        "checks": {
+          "exact_period_present": {
+            "expected": true,
+            "actual": true,
+            "pass": true
+          },
+          "currency": {
+            "expected": "CNY",
+            "actual": "CNY",
+            "pass": true
+          },
+          "revenue": {
+            "expected": 76719742000,
+            "actual": 76719742000.0,
+            "pass": true
+          },
+          "operating_income": {
+            "expected": -2771402000,
+            "actual": 44789000.0,
+            "pass": false
+          }
+        },
+        "passed": false
+      },
+      {
+        "fixture": "xpev_6k_2025q3_earnings.html",
+        "source": "https://www.sec.gov/Archives/edgar/data/1810997/000119312525283869/d948120dex991.htm",
+        "input_sha256": "d6d0ca6a0c4465f7373c00756e6635e01c72b9e3de732187569dc95628272b4a",
+        "table_index": 27,
+        "period": [
+          "quarter",
+          "2025-07-01",
+          "2025-09-30"
+        ],
+        "checks": {
+          "exact_period_present": {
+            "expected": true,
+            "actual": true,
+            "pass": true
+          },
+          "currency": {
+            "expected": "CNY",
+            "actual": "CNY",
+            "pass": true
+          },
+          "revenue": {
+            "expected": 20380950000,
+            "actual": 20380950000.0,
+            "pass": true
+          },
+          "operating_income": {
+            "expected": -751048000,
+            "actual": -1113000.0,
+            "pass": false
+          }
+        },
+        "passed": false
+      },
+      {
+        "fixture": "xpev_6k_2025q1_earnings.html",
+        "source": "https://www.sec.gov/Archives/edgar/data/1810997/000119312525123650/d13244dex991.htm",
+        "input_sha256": "5e83ce480103b7a165a3279cbf5cd72c40dca4a2b045fe4c391e0f16cb62ba39",
+        "table_index": 26,
+        "period": [
+          "quarter",
+          "2025-01-01",
+          "2025-03-31"
+        ],
+        "checks": {
+          "exact_period_present": {
+            "expected": true,
+            "actual": true,
+            "pass": true
+          },
+          "currency": {
+            "expected": "CNY",
+            "actual": "CNY",
+            "pass": true
+          },
+          "revenue": {
+            "expected": 15810628000,
+            "actual": 15810628000.0,
+            "pass": true
+          },
+          "operating_income": {
+            "expected": -1041447000,
+            "actual": 20275000.0,
+            "pass": false
+          }
+        },
+        "passed": false
+      },
+      {
+        "fixture": "xpev_6k_2025q2_earnings.html",
+        "source": "https://www.sec.gov/Archives/edgar/data/1810997/000119312525183155/d59478dex992.htm",
+        "input_sha256": "774174aa9f787e56ef06408f87b804ab9b6839b37ff332aaf7145c602f00af37",
+        "table_index": 34,
+        "period": [
+          "half_year",
+          "2025-01-01",
+          "2025-06-30"
+        ],
+        "checks": {
+          "exact_period_present": {
+            "expected": true,
+            "actual": false,
+            "pass": false
+          },
+          "currency": {
+            "expected": "CNY",
+            "actual": null,
+            "pass": false
+          },
+          "revenue": {
+            "expected": 34085033000,
+            "actual": null,
+            "pass": false
+          },
+          "operating_income": {
+            "expected": -1976096000,
+            "actual": null,
+            "pass": false
+          }
+        },
+        "passed": false
+      },
+      {
+        "fixture": "xpev_6k_2025q2_earnings.html",
+        "source": "https://www.sec.gov/Archives/edgar/data/1810997/000119312525183155/d59478dex992.htm",
+        "input_sha256": "774174aa9f787e56ef06408f87b804ab9b6839b37ff332aaf7145c602f00af37",
+        "table_index": 34,
+        "period": [
+          "quarter",
+          "2025-04-01",
+          "2025-06-30"
+        ],
+        "checks": {
+          "exact_period_present": {
+            "expected": false,
+            "actual": false,
+            "pass": true
+          }
+        },
+        "passed": true
+      }
+    ]
+  },
+  "current": {
+    "extractor_sha256": "ccf9baee7bf9dfadfed11119156c082690eec111d72a228884815660600d964e",
+    "passed_checks": 17,
+    "total_checks": 21,
+    "passed_cases": 5,
+    "total_cases": 6,
+    "samples": [
+      {
+        "fixture": "xpev_6k_fy2025q4_earnings.html",
+        "source": "https://www.sec.gov/Archives/edgar/data/1810997/000119312526117623/d270013dex991.htm",
+        "input_sha256": "15b3029f0aff8d6919f83a809b7e3e787b14ec131556f7a76faa662c24dee907",
+        "table_index": 33,
+        "period": [
+          "quarter",
+          "2025-10-01",
+          "2025-12-31"
+        ],
+        "checks": {
+          "exact_period_present": {
+            "expected": true,
+            "actual": true,
+            "pass": true
+          },
+          "currency": {
+            "expected": "CNY",
+            "actual": "CNY",
+            "pass": true
+          },
+          "revenue": {
+            "expected": 22253759000,
+            "actual": 22253759000.0,
+            "pass": true
+          },
+          "operating_income": {
+            "expected": -44258000,
+            "actual": -44258000.0,
+            "pass": true
+          }
+        },
+        "passed": true
+      },
+      {
+        "fixture": "xpev_6k_fy2025q4_earnings.html",
+        "source": "https://www.sec.gov/Archives/edgar/data/1810997/000119312526117623/d270013dex991.htm",
+        "input_sha256": "15b3029f0aff8d6919f83a809b7e3e787b14ec131556f7a76faa662c24dee907",
+        "table_index": 37,
+        "period": [
+          "fiscal_year",
+          "2025-01-01",
+          "2025-12-31"
+        ],
+        "checks": {
+          "exact_period_present": {
+            "expected": true,
+            "actual": true,
+            "pass": true
+          },
+          "currency": {
+            "expected": "CNY",
+            "actual": "CNY",
+            "pass": true
+          },
+          "revenue": {
+            "expected": 76719742000,
+            "actual": 76719742000.0,
+            "pass": true
+          },
+          "operating_income": {
+            "expected": -2771402000,
+            "actual": -2771402000.0,
+            "pass": true
+          }
+        },
+        "passed": true
+      },
+      {
+        "fixture": "xpev_6k_2025q3_earnings.html",
+        "source": "https://www.sec.gov/Archives/edgar/data/1810997/000119312525283869/d948120dex991.htm",
+        "input_sha256": "d6d0ca6a0c4465f7373c00756e6635e01c72b9e3de732187569dc95628272b4a",
+        "table_index": 27,
+        "period": [
+          "quarter",
+          "2025-07-01",
+          "2025-09-30"
+        ],
+        "checks": {
+          "exact_period_present": {
+            "expected": true,
+            "actual": true,
+            "pass": true
+          },
+          "currency": {
+            "expected": "CNY",
+            "actual": "CNY",
+            "pass": true
+          },
+          "revenue": {
+            "expected": 20380950000,
+            "actual": 20380950000.0,
+            "pass": true
+          },
+          "operating_income": {
+            "expected": -751048000,
+            "actual": -751048000.0,
+            "pass": true
+          }
+        },
+        "passed": true
+      },
+      {
+        "fixture": "xpev_6k_2025q1_earnings.html",
+        "source": "https://www.sec.gov/Archives/edgar/data/1810997/000119312525123650/d13244dex991.htm",
+        "input_sha256": "5e83ce480103b7a165a3279cbf5cd72c40dca4a2b045fe4c391e0f16cb62ba39",
+        "table_index": 26,
+        "period": [
+          "quarter",
+          "2025-01-01",
+          "2025-03-31"
+        ],
+        "checks": {
+          "exact_period_present": {
+            "expected": true,
+            "actual": true,
+            "pass": true
+          },
+          "currency": {
+            "expected": "CNY",
+            "actual": "CNY",
+            "pass": true
+          },
+          "revenue": {
+            "expected": 15810628000,
+            "actual": 15810628000.0,
+            "pass": true
+          },
+          "operating_income": {
+            "expected": -1041447000,
+            "actual": -1041447000.0,
+            "pass": true
+          }
+        },
+        "passed": true
+      },
+      {
+        "fixture": "xpev_6k_2025q2_earnings.html",
+        "source": "https://www.sec.gov/Archives/edgar/data/1810997/000119312525183155/d59478dex992.htm",
+        "input_sha256": "774174aa9f787e56ef06408f87b804ab9b6839b37ff332aaf7145c602f00af37",
+        "table_index": 34,
+        "period": [
+          "half_year",
+          "2025-01-01",
+          "2025-06-30"
+        ],
+        "checks": {
+          "exact_period_present": {
+            "expected": true,
+            "actual": false,
+            "pass": false
+          },
+          "currency": {
+            "expected": "CNY",
+            "actual": null,
+            "pass": false
+          },
+          "revenue": {
+            "expected": 34085033000,
+            "actual": null,
+            "pass": false
+          },
+          "operating_income": {
+            "expected": -1976096000,
+            "actual": null,
+            "pass": false
+          }
+        },
+        "passed": false
+      },
+      {
+        "fixture": "xpev_6k_2025q2_earnings.html",
+        "source": "https://www.sec.gov/Archives/edgar/data/1810997/000119312525183155/d59478dex992.htm",
+        "input_sha256": "774174aa9f787e56ef06408f87b804ab9b6839b37ff332aaf7145c602f00af37",
+        "table_index": 34,
+        "period": [
+          "quarter",
+          "2025-04-01",
+          "2025-06-30"
+        ],
+        "checks": {
+          "exact_period_present": {
+            "expected": false,
+            "actual": false,
+            "pass": true
+          }
+        },
+        "passed": true
+      }
+    ]
+  }
+}

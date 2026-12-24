@@ -172,3 +172,4 @@ class StreamChunk:
     text: str | None = None
     tool_call: ToolCall | None = None
     finish_reason: str | None = None
+    usage: dict[str, Any] | None = None

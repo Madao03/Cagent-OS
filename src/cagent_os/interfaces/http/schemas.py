@@ -20,6 +20,8 @@ class OneshotRunResponse(BaseModel):
     user_id: str
     assistant_content: str
     event_types: list[str] = Field(default_factory=list)
+    execution_status: str
+    verification_status: str
 
 
 class SupervisorRunRequest(BaseModel):
@@ -28,7 +30,8 @@ class SupervisorRunRequest(BaseModel):
     enable_rag: bool = True
     enable_fred: bool = True
     enable_web_search: bool = True
-    timeout_seconds: int = 240
+    timeout_seconds: int = Field(default=240, gt=0)
+    task_type: Literal["quick_lookup", "research", "triage"] | None = None
 
 
 class SupervisorRunResponse(BaseModel):
@@ -42,13 +45,15 @@ class SupervisorRunResponse(BaseModel):
     agents: list[str]
     elapsed_ms: int
     errors: list[str] = Field(default_factory=list)
+    execution_status: str = "completed"
+    verification_status: str = "not_checked"
     # Analysis
     ticker: str = ""
     thesis: str = ""
     risks: list[str] = Field(default_factory=list)
     catalysts: list[str] = Field(default_factory=list)
-    recommendation: str = ""
-    confidence: str = "medium"
+    recommendation: str | None = None
+    confidence: str | None = None
     # Valuation
     fwd_pe: float | None = None
     fwd_ps: float | None = None
@@ -69,4 +74,4 @@ class SupervisorRunResponse(BaseModel):
     summary_key_evidence: list[str] = Field(default_factory=list)
     summary_key_risks: list[str] = Field(default_factory=list)
     summary_references: list[str] = Field(default_factory=list)
-    summary_confidence: str = "medium"
+    summary_confidence: str | None = None

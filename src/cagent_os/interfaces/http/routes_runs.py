@@ -15,6 +15,7 @@ from cagent_os.agents.run_engine import AgentRuntime
 from cagent_os.config.cost_tracker import BudgetExceeded, ConcurrencyExceeded, CostTracker
 from cagent_os.conversations.service import ConversationService
 from cagent_os.interfaces.http.auth_context import require_principal_id
+from cagent_os.domain.models import PolicyView
 from cagent_os.interfaces.http.rate_limiter import limiter
 from cagent_os.interfaces.http.routes_llm_keys import platform_models
 from cagent_os.interfaces.http.run_events import project_stream_payload
@@ -233,6 +234,8 @@ def build_runs_router(
             "user_id": principal_id,
             "assistant_content": assistant_content,
             "event_types": [event.type for event in events],
+            "execution_status": events[-1].data.get("execution_status", "failed") if events else "failed",
+            "verification_status": events[-1].data.get("verification_status", "not_checked") if events else "not_checked",
         }
 
     @router.post("/api/v1/supervisor/run")
@@ -251,16 +254,28 @@ def build_runs_router(
 
         # Lazy import to avoid loading supervisor + agent_runner deps on
         # every worker boot — only paid when this endpoint is called.
-        from cagent_os.multi_agent.agent_runner import build_default_runner
+        from cagent_os.multi_agent.agent_runner import RESEARCH_TOOLS, make_researcher_runner
         from cagent_os.multi_agent.supervisor import Supervisor, SupervisorConfig
 
-        runner = build_default_runner()
+        resolved = backend_registry.resolve_for(principal_id) if backend_registry is not None else None
+        allowed_tools = list(RESEARCH_TOOLS)
+        if not payload.enable_fred:
+            allowed_tools.remove("financial.fred")
+        if not payload.enable_web_search:
+            allowed_tools.remove("web.fetch")
+        runner = make_researcher_runner(
+            run_engine=run_engine, conversation_service=conversation_service, user_skill_service=user_skill_service,
+            principal_id=principal_id, user_id=principal_id,
+            policy_snapshot=PolicyView(allowed_capability_ids=allowed_tools),
+            model_override=resolved.default_model if resolved and resolved.is_user_key else None,
+            backend_override=resolved.backend if resolved and resolved.is_user_key else None,
+        )
         config = SupervisorConfig(
             timeout_seconds=payload.timeout_seconds,
             enable_rag=payload.enable_rag,
             enable_fred=payload.enable_fred,
             enable_web_search=payload.enable_web_search,
-            agent_runner=runner,
+            evidence_runner=runner,
         )
         supervisor = Supervisor(config=config)
 
@@ -276,7 +291,16 @@ def build_runs_router(
             ),
         )
 
-        result = await supervisor.run(payload.query)
+        if cost_tracker is not None:
+            try:
+                cost_tracker.acquire(principal_id)
+            except ConcurrencyExceeded as exc:
+                return JSONResponse(status_code=429, content={"detail": str(exc)})
+        try:
+            result = await supervisor.run(payload.query, task_type=payload.task_type)
+        finally:
+            if cost_tracker is not None:
+                cost_tracker.release(principal_id)
 
         # Flatten SupervisorResult into SupervisorRunResponse
         response = SupervisorRunResponse(
@@ -285,6 +309,7 @@ def build_runs_router(
             agents=result.decision.agents,
             elapsed_ms=result.elapsed_ms,
             errors=result.errors,
+            execution_status=result.execution_status, verification_status=result.verification_status,
         )
 
         if result.analysis:

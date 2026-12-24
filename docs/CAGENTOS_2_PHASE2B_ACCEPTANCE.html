@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CagentOS 2.0 · 本机验收手册</title>
+<link rel="stylesheet" href="../src/cagent_os/interfaces/http/static/paper/theme.css">
+<script src="../src/cagent_os/interfaces/http/static/paper/theme.js"></script>
+<style>
+*{box-sizing:border-box}body{background:var(--paper);color:var(--ink);max-width:1230px;margin:auto;padding:21px 32px 40px;font:15px/1.7 var(--font-display);overflow-wrap:anywhere}
+a{color:inherit;text-underline-offset:4px}a:hover,summary:hover{color:var(--flag)}
+h1,h2,h3,p,figure{margin:0}h1{font-size:clamp(25px,3.5vw,42px);letter-spacing:-.04em;line-height:1.32;margin:25px 0 8px}
+h2{font-size:21px;line-height:1.38}p,small,li,figcaption{color:var(--ink-2)}p+ p{margin-top:8px}
+header,nav,.progress,footer,.bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+header{padding-bottom:16px;border-bottom:1px solid var(--rule)}header strong{margin-right:auto;font-size:17px}
+header a,nav a{font-size:13px}header span,summary span,code,.progress,figcaption,footer{font:12px/1.7 var(--font-mono)}
+header span{color:var(--flag);margin-left:8px}code{user-select:all}
+.start{margin:21px 0;background:var(--paper-raised);padding:13px 18px;border:1px solid var(--rule);font-size:14px}
+summary{cursor:pointer;font-weight:600}.start p,details p{margin-top:8px}
+nav{gap:0;border-bottom:1px solid var(--rule)}nav a{color:var(--ink-2);padding:9px 16px;text-decoration:none}
+nav a[aria-current]{background:var(--ink);color:var(--paper-raised)}
+main{display:grid;grid-template-columns:minmax(265px, .79fr) minmax(0,1.6fr);gap:30px;margin-top:24px}
+section{min-width:0}section>small{font:500 12px var(--font-mono);color:var(--flag)}section h2{margin-top:10px}
+ol{padding-left:1.5em;margin:14px 0}li{padding-left:.2em;margin:8px 0;font-size:14px}
+li::marker{font:500 13px var(--font-mono);color:var(--ink)}
+.expected{padding:12px 15px;font-size:14px;background:var(--paper-raised);border-left:3px solid var(--verified)}
+.expected b{color:var(--verified);display:block}label{cursor:pointer}section label{display:flex;align-items:center;margin-top:16px;font-size:14px;gap:6px}input{accent-color:var(--verified);width:18px;height:18px}
+.progress{margin-top:12px;color:var(--ink-2);justify-content:space-between}button{cursor:pointer;color:var(--ink);background:none;border:1px solid var(--rule);font:13px var(--font-display);padding:8px 13px}
+button:hover{border-color:var(--ink)}#next{background:var(--ink);color:var(--paper-raised);border-color:var(--ink)}.bar{margin-top:20px;justify-content:space-between}
+figure img{border:1px solid var(--rule);width:100%;height:auto;display:block}figcaption{margin-top:9px}
+.results{margin-top:22px;padding-block:17px;border-block:1px solid var(--rule);font-size:14px}
+.results summary span{color:var(--verified);margin-left:10px}footer{justify-content:space-between;margin-top:18px;color:var(--ink-2)}
+@media(max-width:850px){body{padding:16px}main{grid-template-columns:1fr;gap:18px}nav a{padding-inline:10px}header span{display:none}.results summary span{display:block;margin:6px 0 0}}
+@media(max-width:520px){nav{display:grid;grid-template-columns:repeat(3,1fr)}nav a{padding:8px 0;text-align:center}.start{padding:12px}header strong{font-size:15px}}
+@media print{[hidden]{display:block!important}main{display:block}nav,.progress,.bar,figure,section label{display:none}section{break-inside:avoid;margin-bottom:22px}}
+</style>
+</head>
+<body>
+<header><strong>CagentOS　/　2.0 <span>本机验收 · 模拟数据</span></strong>
+<a href="CAGENTOS_2_WORKFLOW_GUIDE.html#roadmap">返回路线图</a><button class="paper-toggle" data-paper-toggle aria-label="切换主题"></button></header>
+<h1>从一次行情更正，到一张复盘卡</h1>
+<p>用研究者甲试一次 MU。左边是操作和预期，右边是这轮实测截图。可勾选已核对的步骤，进度仅在本页有效。</p>
+<details class="start" open>
+<summary>开始 · 打开独立演练</summary>
+<p>在访达按 ⇧⌘G，输入 <code>~/Projects/cagent-os/scripts/</code>，按回车。双击 <strong>open_research_lab.command</strong>，浏览器先打开“今日”，切到“看盘 → 指标核验”体验原有六步演练。如果看到代码，右键文件，选择“打开方式 → 终端”。保留终端窗口。</p>
+<p>这里用两套独立样本。2024 年模拟价格用于重放，工作台财报和个人记录用于练习流程。请勿将两者当成同一时点的研究结论。切到“行情看板”或“行情与核验”会由浏览器加载外部 TradingView，仅供查看。</p>
+</details>
+<nav aria-label="验收步骤">
+<a href="#market">01 核指标</a><a href="#replay">02 看修订</a><a href="#evidence">03 查原文</a><a href="#judgment">04 写判断</a><a href="#fills">05 对数量</a><a href="#review">06 做复盘</a>
+</nav>
+<main><div>
+<section id="market" data-image="market">
+<small>2B　/　看盘 · 指标核验</small><h2>收盘价比均线高吗？</h2>
+<ol><li>在 MU 美光的最新样本，展开“核对原始收盘价”和“AI 取数”。对比收盘价、MA20 与修订号。</li>
+<li>选“样本不足”。只有 10 根日线，应提示待补证，MA20 留空。</li><li>回到“最新样本”再选 BTC。这里用美元现货周线，53,400 低于 56,600.10，显示未命中。</li></ol>
+<p class="expected"><b>核对结果</b>MU 收盘 109，MA20 为 106.25。只读工具返回同一版数据。两个未覆盖的标的另列。</p>
+</section>
+<section id="replay" data-image="replay" hidden>
+<small>2B → 06　/　条件回放</small><h2>当时能看到更正吗？</h2>
+<ol><li>选择 MU，切到“修订前”。原始收盘 103，MA20 为 105.95。</li><li>回到“最新样本”，点“逐期回放”。对照 5 月 6 日的初次核验与重算。</li><li>原版在 UTC 20:30 已可用，更正到 21:00:10 才可用。再次回看旧时点，原记录应保持不变。</li></ol>
+<p class="expected"><b>核对结果</b>最近 12 期当时命中 9 次，未命中 3 次。更正使 1 期结果变化。这里没有交易收益统计。</p>
+</section>
+<section id="evidence" data-image="evidence" hidden>
+<small>03　/　资料与判断</small><h2>来源能回答这个问题吗？</h2>
+<ol><li>在 MU 指标下方点“进入研究事项”，选“下一财季”，再点“资料与判断”。</li><li>点“粘贴资料 → 填入 MU 模拟样例 → 预览分诊”。检查 A 精读和需要复核，确认后保存。</li><li>点击“非 GAAP 毛利率指引”“风险原文”和“实际毛利率”，分别核对出处。</li></ol>
+<p class="expected"><b>核对结果</b>指引在第 1 行，风险在第 2 行。材料没有实际毛利率，显示待补证。问答使用本机逐行检索。</p>
+</section>
+<section id="judgment" data-image="judgment" hidden>
+<small>04　/　个人判断卡</small><h2>改过的原文还能找回吗？</h2>
+<ol><li>点“写判断卡”，选择等待，回看日选今天（UTC）。写下假设、反证和下次观察，勾选原文 v1 后保存。</li><li>展开收件箱的 v1，点“录入更正”，将 56% 至 58% 改为 55% 至 57%，预览并确认。</li><li>重新查指引，再点判断卡里的引用。截图还包含下一步的模拟计划。</li></ol>
+<p class="expected"><b>核对结果</b>问答展示 v2，判断卡保留 v1 并提示已有更新。先不要保存复盘，以便做下一步模拟对账。</p>
+</section>
+<section id="fills" data-image="judgment" hidden>
+<small>05　/　MU 整股买入演练</small><h2>重复记录会多算吗？</h2>
+<ol><li>点“模拟执行”，保存 10 股计划。再点一次，模拟成交 4 股，单价 105.25 美元，编号 MU-01。</li><li>重复相同编号和内容。已成交仍为 4 股。相同编号改价格则会被拒绝。</li><li>在“模拟执行”选择“取消未成交数量”，填 6 股。点“查看模拟记录”。</li></ol>
+<p class="expected"><b>核对结果</b>计划 10，已成交 4，已取消 6，剩余 0。手动模拟不影响真实仓位，不会发出订单。</p>
+</section>
+<section id="review" data-image="review" hidden>
+<small>04　/　今日工作台 · 到期复盘</small><h2>重新打开，能从原处继续吗？</h2>
+<ol><li>回到启动器打开的终端，按 Control+C 停止，再次双击同一启动器。</li><li>进“今日 → 到期复盘”。核对原判断、证据版本、模拟数量，点“记录复盘”，填写结果与依据。</li><li>切换研究者乙并查看相同批次。完成后可切回研究者甲。</li></ol>
+<p class="expected"><b>核对结果</b>甲的卡片保留原话和复盘结果，已处理项从到期列表移除。乙看不到甲的资料、判断或模拟记录。</p>
+</section>
+<div class="progress"><span id="progress" role="status"></span><button id="reset">清除勾选</button></div>
+<div class="bar"><button id="previous">← 上一步</button><button id="next">下一步 →</button></div>
+</div>
+<figure><a id="full" href="phase2b/market.png" target="_blank" rel="noopener"><img id="example" src="phase2b/market.png" alt="指标核验"></a><figcaption>原版演练截图 · 新工作台从今日进入，点击截图查看原图</figcaption></figure>
+</main>
+<details class="results">
+<summary>原版 2B 自动化验收与限制 <span>343 项通过　/　41 项外部测试未运行</span></summary>
+<p>含独立验收 16 项。浏览器另测亮暗主题、手机、两个窗口更正同一份资料、身份切换、断网恢复和重启。行情图请求由本地测试页替代，未访问真实数据源。</p>
+<p>使用离线模型替身验证了 Agent 的工具调用。自动采集、持续监控、真实持仓、收益回测、飞书协作和对外发布均未启用。两位演练身份用于功能测试，同一个演练入口可切换身份，请只填模拟材料。</p>
+<p><span>手机布局（离线图注）</span>　<span>样本不足（离线图注）</span>　<span>BTC 周线（离线图注）</span>　<a href="CAGENTOS_2_PHASE2B_LOG.md">开发与复测记录</a></p>
+</details>
+<footer><span>本机模拟 · 个人资料与行情分库存放</span><a href="CAGENTOS_2_WORKFLOW_GUIDE.html#roadmap">返回 CagentOS 2.0 路线图</a></footer>
+<script>
+const cases = [...document.querySelectorAll('main section')];
+const nav = [...document.querySelectorAll('nav a')];
+const one = s=>document.querySelector(s);
+const count = ()=>one('#progress').textContent = '已核对 ' + document.querySelectorAll('main input:checked').length + ' / ' + cases.length + ' 步';
+let index = 0;
+for (const item of cases) {
+  const label = document.createElement('label');
+  label.innerHTML = '<input type="checkbox"> 这一步与预期一致';
+  item.append(label);
+}
+function draw(){
+  index = Math.max(0,cases.findIndex(x=>'#'+x.id === location.hash));
+  cases.forEach((x,i)=>x.hidden=i!==index);
+  nav.forEach((a,i)=>i===index?a.setAttribute('aria-current','step'):a.removeAttribute('aria-current'));
+  const src='phase2b/'+cases[index].dataset.image+'.png';
+  one('#full').href=one('#example').src=src;
+  one('#example').alt=cases[index].querySelector('h2').textContent;
+  one('#previous').disabled=!index;
+  one('#next').textContent = index === cases.length-1 ? '回到第一步' : '下一步 →';
+  count();
+}
+function change(i){
+  history.pushState(null,'','#'+cases[i].id);
+  draw();
+  one('nav').scrollIntoView({block:'nearest'});
+}
+nav.forEach((a,i)=>a.onclick=event=>{event.preventDefault();change(i);});
+one('#next').onclick=()=>change((index+1)%cases.length);
+one('#previous').onclick=()=>change(Math.max(0,index-1));
+one('#reset').onclick=()=>{document.querySelectorAll('main input').forEach(x=>x.checked=false);count();};
+window.addEventListener('change',count);
+window.addEventListener('popstate',draw);
+draw();
+</script>
+</body>
+</html>

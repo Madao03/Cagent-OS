@@ -16,7 +16,6 @@ Phase 4c+ note (2026-07-20):
 from __future__ import annotations
 
 import logging
-from typing import Any
 
 from fastapi import HTTPException, Request
 
@@ -63,6 +62,13 @@ def require_principal_id(request: Request) -> str:
     supervisor runs, etc.). Use `resolve_principal_id` for public routes
     (health checks, auth/login itself).
     """
+    # The isolated invitation workbench has its own revocable session domain.
+    # Never fall back to a demo or a token issued by another application.
+    if getattr(request.app.state, "members", None) is not None:
+        owner = getattr(request.state, "member_id", None)
+        if not owner:
+            raise HTTPException(status_code=401, detail="请登录个人工作台")
+        return owner
     token = _extract_token(request)
     if not token:
         raise HTTPException(

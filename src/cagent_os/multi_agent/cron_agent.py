@@ -142,19 +142,22 @@ class CronAgent:
         logger.info("CronAgent: running template %s (%s)", template_id, template.name)
 
         try:
-            # Step 1: Run Supervisor pipeline
-            # Inject default agent_runner so Researcher invokes the real
-            # AgentRuntime (LLM + skills) instead of the template fallback.
-            # build_default_runner() returns None when dependencies are
-            # missing (e.g. no LLM API key) — Supervisor will then fall
-            # back to template analysis gracefully.
             from cagent_os.multi_agent.agent_runner import build_default_runner
             config = SupervisorConfig(
                 timeout_seconds=300,
-                agent_runner=build_default_runner(),
+                evidence_runner=build_default_runner(),
             )
             supervisor = Supervisor(config=config)
-            result = await supervisor.run(template.query)
+            result = await supervisor.run(template.query, task_type="research")
+            if (
+                result.execution_status != "completed" or result.verification_status == "needs_evidence"
+                or result.analysis is None or result.summary is None
+            ):
+                reason = ", ".join(result.errors) or f"{result.execution_status} / {result.verification_status}"
+                return CronResult(
+                    template_id=template_id, name=template.name, supervisor_result=result,
+                    error=f"Report incomplete: {reason}",
+                )
 
             # Step 2: Format output as markdown
             markdown = self._format_report(template, result)

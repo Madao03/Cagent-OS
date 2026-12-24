@@ -1,0 +1,39 @@
+.topic-views { display:inline-flex; margin-top:4px; }
+.book-block { margin-bottom:14px; }
+.book-block .list-head { padding:10px 16px; flex-wrap:wrap; }
+.book-block .btn { font-size:12px; padding:6px 11px; min-height:33px; }
+.book-block button[aria-pressed=true] { color:var(--paper-raised); background:var(--ink); }
+.book-section { padding:13px 16px; font-size:13px; overflow-wrap:anywhere; }
+.book-section p { white-space:pre-wrap; }
+.book-section small { font:12px/1.6 var(--font-mono); }
+.book-section .actions { gap:7px; }
+.book-section .link { max-width:100%; justify-content:flex-start; text-align:left; }
+.book-questions,.card-refs { margin-block:11px 4px; }
+.book-card { scroll-margin:14px; }
+.book-card + .book-card,.source-row + .source-row { border-top:1px solid var(--rule); margin-top:14px; padding-top:14px; }
+.book-card h3 { margin:12px 0 6px; white-space:pre-wrap; }
+.book-card p,.source-row p { margin-bottom:6px; }
+.book-card .btn { margin-top:10px; }
+.source-row summary { font-weight:600; }
+.source-row summary small { display:block; margin:4px 0; }
+.source-row summary { overflow-wrap:anywhere; }
+.source-row[open] summary { margin-bottom:10px; }
+.book-response,.review-result { background:var(--paper); padding:13px; margin-top:12px; border:1px solid var(--rule); }
+.book-response .link { margin-top:4px; }
+.book-block blockquote,.book-quote {
+  margin:9px 0; padding:9px 12px; white-space:pre-wrap; background:var(--paper-sunk);
+  border-left:2px solid var(--flag); overflow-wrap:anywhere; max-height:260px; overflow:auto;
+}
+.book-quote { font-size:13px; max-height:136px; }
+.card-sources { margin-top:14px; padding:0 12px 10px; border:1px solid var(--rule); min-width:0; font-size:13px; }
+.source-ref { display:flex; gap:9px; overflow-wrap:anywhere; align-items:center; }
+.source-ref input { width:auto; }
+.review-due { margin-bottom:14px; }
+.review-due h2 { color:var(--flag); }
+.review-due .task h3 { margin:0 0 7px; }
+@media(max-width:740px) {
+  .mobile-list #research-book { display:none; }
+  .book-block .list-head,.book-section { padding:10px 12px; }
+}
+.version-change { display:flex; gap:6px 12px; flex-wrap:wrap; min-width:0; }
+.version-change button:last-child { color:var(--flag); }

@@ -29,6 +29,8 @@ from cagent_os.plugins.financial.plugin import FinancialPlugin
 from cagent_os.plugins.financial.toolkit import FinancialToolkit, build_financial_toolkit
 from cagent_os.plugins.skills.plugin import SkillsPlugin
 from cagent_os.plugins.web.plugin import WebPlugin
+from cagent_os.plugins.read.evidence_file import EvidenceFileRegistry
+from cagent_os.user_skills.models import UserSkillSnapshot
 from cagent_os.plugins.read.plugin import ReadPlugin
 from cagent_os.plugins.write.plugin import WritePlugin
 from cagent_os.shared.async_bridge import AsyncBridge
@@ -265,6 +267,9 @@ def main() -> None:
     chat_parser.add_argument("message", nargs="+", help="Message to send")
     chat_parser.add_argument("--verbose", "-v", action="store_true", help="Verbose tool output")
 
+    chat_parser.add_argument("--evidence-file", type=Path, metavar="PATH",
+                             help="Answer using only this UTF-8 attachment; disable other research tools.")
+
     cron_parser = sub.add_parser("cron", help="Scheduled report generation")
     cron_sub = cron_parser.add_subparsers(dest="cron_command")
     cron_sub.add_parser("daily", help="Run all daily templates (crypto + macro)")
@@ -274,28 +279,39 @@ def main() -> None:
 
     args = parser.parse_args()
 
-    # Wire up dependencies
-    mcp_servers = _load_mcp_config()
-    mcp_manager = MCPSessionManager(mcp_servers) if mcp_servers else None
+    evidence_path = getattr(args, "evidence_file", None)
+    memory_store = None
+    toolkit = None
+    if evidence_path is not None:
+        try:
+            registry = EvidenceFileRegistry(evidence_path)
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
 
-    # Resolve relative paths against project root (derived from __file__)
-    # so that skills/ and data/skills/ are found regardless of CWD.
-    _project_root = resolve_project_root()
-    skill_store = FilesystemUserSkillStore(
-        data_dir=(_project_root / settings.skills_data_dir).resolve(),
-        shared_skills_dir=(_project_root / settings.shared_skills_dir).resolve() if settings.shared_skills_dir else None,
-    )
-    skill_service = UserSkillService(store=skill_store)
-
-    # Task 5: AsyncBridge — created first, shared by all async resources
     Path("data").mkdir(exist_ok=True)
     bridge = AsyncBridge()
+    if evidence_path is None:
+        # Wire up dependencies
+        mcp_servers = _load_mcp_config()
+        mcp_manager = MCPSessionManager(mcp_servers) if mcp_servers else None
 
-    # Memory — created before registry so plugins can use it
-    memory_store = SqliteMemoryStore(db_path="data/memory.db")
-    bridge.run(memory_store.open(), timeout=10)
+        # Resolve relative paths against project root (derived from __file__)
+        # so that skills/ and data/skills/ are found regardless of CWD.
+        _project_root = resolve_project_root()
+        skill_store = FilesystemUserSkillStore(
+            data_dir=(_project_root / settings.skills_data_dir).resolve(),
+            shared_skills_dir=(_project_root / settings.shared_skills_dir).resolve() if settings.shared_skills_dir else None,
+        )
+        skill_service = UserSkillService(store=skill_store)
 
-    registry, toolkit = build_registry(mcp_manager=mcp_manager, skill_service=skill_service, memory_api=memory_store)
+        # Memory — created before registry so plugins can use it
+        memory_store = SqliteMemoryStore(db_path="data/memory.db")
+        bridge.run(memory_store.open(), timeout=10)
+
+        registry, toolkit = build_registry(mcp_manager=mcp_manager, skill_service=skill_service, memory_api=memory_store)
+        snapshot = skill_service.load_snapshot(settings.default_user_id)
+    else:
+        snapshot = UserSkillSnapshot(settings.default_user_id)
     executor = ToolDispatcher(registry=registry)
 
     repo = InMemoryConversationRepository()
@@ -309,7 +325,6 @@ def main() -> None:
     principal_id = settings.default_principal_id
     user_id = settings.default_user_id
 
-    snapshot = skill_service.load_snapshot(user_id)
     conversation = conversation_service.create_conversation(
         principal_id=principal_id,
         user_id=user_id,
@@ -378,7 +393,8 @@ def main() -> None:
             except Exception:
                 logger.debug("FinancialToolkit close failed", exc_info=True)
         # Close async stores and stop the bridge thread
-        bridge.run(memory_store.close(), timeout=5)
+        if memory_store is not None:
+            bridge.run(memory_store.close(), timeout=5)
         bridge.run(trace_writer.close(), timeout=5)
         bridge.shutdown()
 

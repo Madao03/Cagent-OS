@@ -20,7 +20,7 @@ rebuilds the LLM transcript from events on each turn.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 import datetime
 import json
@@ -28,12 +28,13 @@ import logging
 import re
 import time
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from cagent_os.agents.definition import AgentProfile
 from cagent_os.agents.prompt_compiler import PromptBuilder
 from cagent_os.plugins.contracts import ToolRequest, ToolResult
 from cagent_os.plugins.executor import ToolDispatcher
+from cagent_os.plugins.read.evidence_file import EvidenceFileRegistry
 from cagent_os.provenance import FactRegistry, check_provenance, evaluate_gate, apply_markers
 from cagent_os.plugins.policy import ToolGuard
 from cagent_os.plugins.validator import ArgumentChecker, ArgumentError
@@ -50,7 +51,7 @@ from cagent_os.conversations.repository import EventStore
 from cagent_os.conversations.service import ConversationService
 from cagent_os.domain.models import MemorySnapshot
 from cagent_os.llm import LLMBackend, ModelRouter
-from cagent_os.llm.protocol import ChatMessage, ModelRequest, ToolSchema
+from cagent_os.llm.protocol import ChatMessage, ModelRequest, ModelResponse, ToolSchema
 from cagent_os.memory.api import MemoryAPI, UserFact
 from cagent_os.observability.tracing import TraceWriter
 from cagent_os.plugins.skills.plugin import SKILL_TOOL_NAME, build_skill_tool_description
@@ -221,6 +222,8 @@ class AgentRuntime:
         self._event_store = event_store
         self._llm_backend = llm_backend
         self._capability_executor = capability_executor
+        registry = capability_executor.registry
+        self._evidence_file = registry if isinstance(registry, EvidenceFileRegistry) else None
         self._projector = projector or TranscriptReplayer()
         self._prompt_compiler = prompt_compiler or PromptBuilder()
         self._model_router = model_router or ModelRouter()
@@ -312,6 +315,42 @@ class AgentRuntime:
         skip_provenance_gate: bool = False,
         model_override: str | None = None,
         backend_override: object | None = None,
+        stop_requested: Callable[[], bool] | None = None,
+        collected_facts: FactRegistry | None = None,
+    ) -> Iterator[JournalEntry]:
+        yield from self._run(
+            conversation_id=conversation_id, principal_id=principal_id, user_content=user_content,
+            skip_provenance_gate=skip_provenance_gate, model_override=model_override,
+            backend_override=backend_override, stream=False, stop_requested=stop_requested, collected_facts=collected_facts,
+        )
+
+    def run_stream(
+        self,
+        *,
+        conversation_id: str,
+        principal_id: str,
+        user_content: str,
+        model_override: str | None = None,
+        backend_override: object | None = None,
+    ) -> Iterator[JournalEntry]:
+        yield from self._run(
+            conversation_id=conversation_id, principal_id=principal_id, user_content=user_content,
+            skip_provenance_gate=False, model_override=model_override, backend_override=backend_override,
+            stream=True, stop_requested=None, collected_facts=None,
+        )
+
+    def _run(
+        self,
+        *,
+        conversation_id: str,
+        principal_id: str,
+        user_content: str,
+        skip_provenance_gate: bool,
+        model_override: str | None,
+        backend_override: object | None,
+        stream: bool,
+        stop_requested: Callable[[], bool] | None,
+        collected_facts: FactRegistry | None,
     ) -> Iterator[JournalEntry]:
         conversation = self._conversation_service.get_conversation(principal_id, conversation_id)
         if not self._lock_manager.acquire(conversation_id):
@@ -320,13 +359,30 @@ class AgentRuntime:
                 format_log_context(conversation_id=conversation_id, principal_id=principal_id),
                 extra=build_log_extra(conversation_id=conversation_id, principal_id=principal_id),
             )
-            failed = JournalEntry(type="run.failed", data={"reason": "conversation_busy"})
+            failed = JournalEntry(
+                type="run.failed",
+                data={"reason": "conversation_busy", "execution_status": "failed", "verification_status": "not_checked"},
+            )
             yield failed
             return
 
         state = _AgentRunState()
+        if collected_facts is not None:
+            state.fact_registry = collected_facts
+        if self._evidence_file is not None:
+            # One fixed attachment; preserve its tail for the numeric citation checker.
+            state.fact_registry = FactRegistry(text_citation_limit=None)
         started_at = time.perf_counter()
         fact_registry = state.fact_registry
+        retry_messages: list[ChatMessage] = []
+
+        def interrupted() -> JournalEntry | None:
+            if stop_requested and stop_requested():
+                return self._append_failed(conversation_id, reason="cancelled")
+            if time.perf_counter() - started_at >= WALL_CLOCK_LIMIT_SEC:
+                return self._append_failed(conversation_id, reason="wall_clock_limit")
+            return None
+
         try:
             logger.info(
                 "Run started %s",
@@ -357,7 +413,10 @@ class AgentRuntime:
                 )
                 # Phase 1a: inject read-later skill into system prompt for URL messages
                 _injection = _build_read_later_prompt_injection(user_content)
-                if _injection:
+                if (
+                    _injection and self._evidence_file is None and collected_facts is None
+                    and any(tool.name == SKILL_TOOL_NAME for tool in setup.tool_schemas)
+                ):
                     setup = setup._replace(system_prompt=setup.system_prompt + "\n\n" + _injection)
             except Exception as exc:
                 logger.exception(
@@ -392,25 +451,14 @@ class AgentRuntime:
             )
 
             while state.iteration < MAX_ITERATIONS:
-                # ★ Wall clock check — hard time budget
-                elapsed = time.perf_counter() - started_at
-                if elapsed > WALL_CLOCK_LIMIT_SEC:
-                    logger.warning(
-                        "Run hit wall clock limit %.1fs %s",
-                        elapsed,
-                        format_log_context(conversation_id=conversation_id, principal_id=principal_id),
-                    )
-                    self._trace("run_failed", conversation_id, reason="wall_clock_limit")
-                    for ev in self._complete_with_iteration_limit_message(
-                        conversation_id=conversation_id,
-                        iteration_count=state.iteration,
-                        fact_registry=fact_registry,
-                    ):
-                        yield ev
+                if (stopped := interrupted()) is not None:
+                    yield stopped
                     return
                 state.iteration += 1
                 try:
                     request = self._build_request(conversation_id, setup)
+                    request.messages.extend(retry_messages)
+                    retry_messages.clear()
                 except Exception as exc:
                     logger.exception(
                         "Request build failed %s",
@@ -443,8 +491,17 @@ class AgentRuntime:
                     # ── Cost budget check ──
                     self._check_cost_budget(principal_id or conversation.user_id)
 
-                    response = self._backend_for(setup).complete(request)
+                    response = self._model_response(setup, request, stream)
                     message = response.message
+                    if self._evidence_file is not None:
+                        self._trace(
+                            "evidence_model_response", conversation_id,
+                            requested_model=request.model,
+                            provider_model=getattr(response.raw, "model", None),
+                            usage=response.usage, input_sha256=self._evidence_file.sha256,
+                            tools=[call.name for call in message.tool_calls or []],
+                            content=message.content,
+                        )
 
                     # ── Cost recording ──
                     self._record_cost(
@@ -471,14 +528,38 @@ class AgentRuntime:
                     )
                     failed = self._append_failed(
                         conversation_id,
-                        reason="llm_backend_error",
+                        reason="model_timeout" if isinstance(exc, TimeoutError) else "llm_backend_error",
                         message=str(exc),
                     )
                     self._trace("run_failed", conversation_id, reason="llm_backend_error")
                     yield failed
                     return
 
+                if (stopped := interrupted()) is not None:
+                    yield stopped
+                    return
+
+                # A complete-looking message or tool payload does not prove the provider finished.
+                if (response.finish_reason not in ("stop", "tool_calls", "function_call") or
+                        (response.finish_reason in ("tool_calls", "function_call") and not message.tool_calls)):
+                    partial = JournalEntry(
+                        type="run.completed",
+                        data={"finish_reason": response.finish_reason or "missing_finish_reason", "execution_status": "partial",
+                              "verification_status": "needs_evidence"},
+                    )
+                    self._event_store.append(conversation_id, partial)
+                    yield partial
+                    return
+
                 if not message.tool_calls:
+                    if self._evidence_file is not None and not state.tool_results:
+                        failed = self._append_failed(
+                            conversation_id, reason="evidence_not_read",
+                            message="The model answered without reading the selected evidence file.",
+                        )
+                        self._trace("run_failed", conversation_id, reason="evidence_not_read")
+                        yield failed
+                        return
                     final_content = self._finalize_assistant_content(
                         conversation_id=conversation_id,
                         content=message.content,
@@ -498,7 +579,7 @@ class AgentRuntime:
                         yield assistant_event
                         completed_event = JournalEntry(
                             type="run.completed",
-                            data={"finish_reason": "stop"},
+                            data={"finish_reason": "stop", "execution_status": "completed", "verification_status": "not_checked"},
                         )
                         self._event_store.append(conversation_id, completed_event)
                         yield completed_event
@@ -549,16 +630,19 @@ class AgentRuntime:
                                 "Provenance gate: new best (%d untraced) at attempt %d",
                                 current_untraced, state.provenance_retry_count,
                             )
-                        # Append the agent's draft (so transcript is continuous),
-                        # then inject a system-level correction message.
-                        self._event_store.append(
-                            conversation_id,
-                            assistant_message(final_content),
-                        )
-                        feedback_event = user_message(
-                            f"[系统溯源校验] {gate.untraced_summary}"
-                        )
-                        self._event_store.append(conversation_id, feedback_event)
+                        # Transient feedback belongs to this retry, never to user-visible history.
+                        feedback = gate.untraced_summary
+                        if self._evidence_file is not None:
+                            numbers = [item.raw for item in gate.check_result.untraced_numbers]
+                            feedback = (
+                                f"请用同一附件复核以下未匹配值：{numbers}。"
+                                "回到最初的问题，保留能从附件确认的事实及原始链接，"
+                                "无法确认之处只说明本附件的证据范围。"
+                            )
+                        retry_messages.extend((
+                            ChatMessage("assistant", final_content),
+                            ChatMessage("user", f"[系统溯源校验] {feedback}"),
+                        ))
                         state.provenance_retry_count += 1
                         logger.info(
                             "Provenance gate: regenerate (attempt %d), %d untraced numbers",
@@ -567,13 +651,13 @@ class AgentRuntime:
                         continue  # ← back to top of while loop
 
                     # Gate passed OR max retries exceeded
-                    if gate.action == "output_with_markers" and gate.check_result.untraced > 0:
+                    if gate.action == "output_with_markers":
                         # ★ Use best attempt (fewest untraced) instead of last attempt.
                         # The last regeneration may be worse than earlier ones
                         # (e.g., agent confused by feedback, XPEV degradation).
                         # This ensures the gate never makes output worse.
                         if (state.best_output_text is not None
-                                and state.best_untraced_count < gate.check_result.untraced):
+                                and state.best_untraced_count < gate.check_result.untraced + gate.check_result.sign_conflicts):
                             logger.warning(
                                 "Provenance gate: using best attempt (%d untraced) "
                                 "instead of last (%d untraced)",
@@ -591,6 +675,13 @@ class AgentRuntime:
                             gate.check_result.untraced, state.provenance_retry_count,
                         )
 
+                    uncertain = gate.action != "pass" or bool(
+                        fact_registry.out_of_coverage or fact_registry.all_tools_failed
+                        or (state.provenance_retry_count and not gate.check_result.traced)
+                    )
+                    verification_status = "needs_evidence" if uncertain else "not_checked"
+                    if stream:
+                        yield JournalEntry(type="message.assistant_delta", role="assistant", content=final_content)
                     assistant_event = assistant_message(final_content)
                     self._event_store.append(conversation_id, assistant_event)
                     yield assistant_event
@@ -598,11 +689,14 @@ class AgentRuntime:
                     # ★ Persist provenance data for history replay
                     _prov_event = _build_provenance_event(fact_registry, gate.check_result)
                     self._event_store.append(conversation_id, _prov_event)
+                    yield _prov_event
 
                     elapsed_ms = int((time.perf_counter() - started_at) * 1000)
                     completed = JournalEntry(
                         type="run.completed",
-                        data={"finish_reason": response.finish_reason or "stop"},
+                        data={"finish_reason": response.finish_reason,
+                              "execution_status": "completed",
+                              "verification_status": verification_status},
                     )
                     self._event_store.append(conversation_id, completed)
                     logger.info(
@@ -611,20 +705,20 @@ class AgentRuntime:
                             conversation_id=conversation_id,
                             principal_id=principal_id,
                             user_id=conversation.user_id,
-                            finish_reason=response.finish_reason or "stop",
+                            finish_reason=response.finish_reason,
                             elapsed_ms=elapsed_ms,
                         ),
                         extra=build_log_extra(
                             conversation_id=conversation_id,
                             principal_id=principal_id,
                             user_id=conversation.user_id,
-                            finish_reason=response.finish_reason or "stop",
+                            finish_reason=response.finish_reason,
                             elapsed_ms=elapsed_ms,
                         ),
                     )
                     self._trace(
                         "run_completed", conversation_id,
-                        finish_reason=response.finish_reason or "stop",
+                        finish_reason=response.finish_reason,
                         iterations=state.iteration,
                         elapsed_ms=elapsed_ms,
                         final_output=final_content,
@@ -639,6 +733,7 @@ class AgentRuntime:
                     content=message.content,
                     tool_calls=message.tool_calls,
                     state=state,
+                    interruption=interrupted,
                 ):
                     yield event
                     if event.type in {"run.failed", "run.completed"}:
@@ -682,321 +777,26 @@ class AgentRuntime:
         finally:
             self._lock_manager.release(conversation_id)
 
-    def run_stream(
-        self,
-        *,
-        conversation_id: str,
-        principal_id: str,
-        user_content: str,
-        model_override: str | None = None,
-        backend_override: object | None = None,
-    ) -> Iterator[JournalEntry]:
-        conversation = self._conversation_service.get_conversation(principal_id, conversation_id)
-        if not self._lock_manager.acquire(conversation_id):
-            logger.warning(
-                "Streaming run rejected because conversation is busy %s",
-                format_log_context(conversation_id=conversation_id, principal_id=principal_id),
-                extra=build_log_extra(conversation_id=conversation_id, principal_id=principal_id),
-            )
-            failed = JournalEntry(type="run.failed", data={"reason": "conversation_busy"})
-            yield failed
-            return
-
-        state = _AgentRunState()
-        started_at = time.perf_counter()
-        fact_registry = state.fact_registry
-        try:
-            logger.info(
-                "Streaming run started %s",
-                format_log_context(
-                    conversation_id=conversation_id,
-                    principal_id=principal_id,
-                    user_id=conversation.user_id,
-                ),
-                extra=build_log_extra(
-                    conversation_id=conversation_id,
-                    principal_id=principal_id,
-                    user_id=conversation.user_id,
-                ),
-            )
-            user_event = user_message(user_content)
-            self._event_store.append(conversation_id, user_event)
-
-            started = JournalEntry(type="run.started", data={"conversation_id": conversation_id})
-            self._event_store.append(conversation_id, started)
-            yield started
-            self._trace("run_started", conversation_id, user_id=conversation.user_id, user_query=user_content)
-
-            try:
-                setup = self._build_runtime_setup(
-                    conversation,
-                    model_override=model_override,
-                    backend_override=backend_override,
-                )
-                # Phase 1a: inject read-later skill into system prompt for URL messages
-                _injection = _build_read_later_prompt_injection(user_content)
-                if _injection:
-                    setup = setup._replace(system_prompt=setup.system_prompt + "\n\n" + _injection)
-            except Exception as exc:
-                logger.exception(
-                    "Runtime setup failed %s",
-                    format_log_context(
-                        conversation_id=conversation_id,
-                        principal_id=principal_id,
-                        user_id=conversation.user_id,
-                        stage="runtime_setup",
-                    ),
-                    extra=build_log_extra(
-                        conversation_id=conversation_id,
-                        principal_id=principal_id,
-                        user_id=conversation.user_id,
-                        stage="runtime_setup",
-                    ),
-                )
-                failed = self._append_failed(
-                    conversation_id,
-                    reason="runtime_error",
-                    stage="runtime_setup",
-                    message=str(exc),
-                )
-                self._trace("run_failed", conversation_id, reason="runtime_error", stage="runtime_setup")
-                yield failed
-                return
-
-            self._trace(
-                "runtime_setup", conversation_id,
-                model=setup.model,
-                tool_count=len(setup.tool_schemas),
-            )
-
-            while state.iteration < MAX_ITERATIONS:
-                # ★ Wall clock check — hard time budget
-                elapsed = time.perf_counter() - started_at
-                if elapsed > WALL_CLOCK_LIMIT_SEC:
-                    logger.warning(
-                        "Streaming run hit wall clock limit %.1fs %s",
-                        elapsed,
-                        format_log_context(conversation_id=conversation_id, principal_id=principal_id),
-                    )
-                    self._trace("run_failed", conversation_id, reason="wall_clock_limit")
-                    for ev in self._complete_with_iteration_limit_message(
-                        conversation_id=conversation_id,
-                        iteration_count=state.iteration,
-                        fact_registry=fact_registry,
-                    ):
-                        yield ev
-                    return
-                state.iteration += 1
-                try:
-                    request = self._build_request(conversation_id, setup)
-                except Exception as exc:
-                    logger.exception(
-                        "Request build failed %s",
-                        format_log_context(
-                            conversation_id=conversation_id,
-                            principal_id=principal_id,
-                            user_id=conversation.user_id,
-                            stage="request_build",
-                            model=setup.model,
-                        ),
-                        extra=build_log_extra(
-                            conversation_id=conversation_id,
-                            principal_id=principal_id,
-                            user_id=conversation.user_id,
-                            stage="request_build",
-                            model=setup.model,
-                        ),
-                    )
-                    failed = self._append_failed(
-                        conversation_id,
-                        reason="runtime_error",
-                        stage="request_build",
-                        message=str(exc),
-                    )
-                    self._trace("run_failed", conversation_id, reason="runtime_error", stage="request_build")
-                    yield failed
-                    return
-
-                content_chunks: list[str] = []
-                tool_calls = []
-                finish_reason = "stop"
-                try:
-                    # ── Cost budget check ──
-                    self._check_cost_budget(principal_id or conversation.user_id)
-
-                    run_backend = self._backend_for(setup)
-                    stream_method = getattr(run_backend, "stream", None)
-                    if callable(stream_method):
-                        stream_usage = None
-                        for stream_event in stream_method(request):
-                            if stream_event.type == "text" and stream_event.text:
-                                content_chunks.append(stream_event.text)
-                                yield JournalEntry(
-                                    type="message.assistant_delta",
-                                    role="assistant",
-                                    content=stream_event.text,
-                                )
-                                continue
-                            if stream_event.type == "tool_call" and stream_event.tool_call is not None:
-                                tool_calls.append(stream_event.tool_call)
-                                continue
-                            if stream_event.type == "done":
-                                finish_reason = stream_event.finish_reason or finish_reason
-                                stream_usage = getattr(stream_event, "usage", None)
-                        # ── Cost recording (streaming) ──
-                        if stream_usage is not None:
-                            self._record_cost(
-                                principal_id or conversation.user_id,
-                                response=stream_usage,
-                                model=setup.model,
-                                billed_to=self._billed_to(setup),
-                            )
-                    else:
-                        response = self._backend_for(setup).complete(request)
-                        message = response.message
-                        if message.content:
-                            content_chunks.append(message.content)
-                            yield JournalEntry(
-                                type="message.assistant_delta",
-                                role="assistant",
-                                content=message.content,
-                            )
-                        tool_calls = list(message.tool_calls)
-                        finish_reason = response.finish_reason or (
-                            "tool_calls" if tool_calls else "stop"
-                        )
-                        # ── Cost recording (non-streaming) ──
-                        self._record_cost(
-                            principal_id or conversation.user_id,
-                            response=response,
-                            model=setup.model,
-                            billed_to=self._billed_to(setup),
-                        )
-                except Exception as exc:
-                    logger.exception(
-                        "LLM backend failed %s",
-                        format_log_context(
-                            conversation_id=conversation_id,
-                            principal_id=principal_id,
-                            user_id=conversation.user_id,
-                            model=setup.model,
-                        ),
-                        extra=build_log_extra(
-                            conversation_id=conversation_id,
-                            principal_id=principal_id,
-                            user_id=conversation.user_id,
-                            model=setup.model,
-                        ),
-                    )
-                    failed = self._append_failed(
-                        conversation_id,
-                        reason="llm_backend_error",
-                        message=str(exc),
-                    )
-                    self._trace("run_failed", conversation_id, reason="llm_backend_error")
-                    yield failed
-                    return
-
-                content = "".join(content_chunks)
-                if tool_calls:
-                    for event in self._process_tool_calls(
-                        conversation_id=conversation_id,
-                        user_id=conversation.user_id,
-                        policy=setup.policy,
-                        content=content,
-                        tool_calls=tool_calls,
-                        state=state,
-                    ):
-                        yield event
-                        if event.type in {"run.failed", "run.completed"}:
-                            return
-                        if (
-                            event.type == "run.tool_failed"
-                            and self._counts_as_exceptional_tool_failure(event)
-                            and state.consecutive_exceptional_failures
-                            >= MAX_CONSECUTIVE_TOOL_ERRORS
-                        ):
-                            for terminal_event in self._complete_with_tool_failure_summary(
-                                conversation_id=conversation_id,
-                                consecutive_exceptional_tool_failures=state.consecutive_exceptional_failures,
-                            ):
-                                yield terminal_event
-                            return
-                    continue
-
-                final_content = self._finalize_assistant_content(
-                    conversation_id=conversation_id,
-                    content=content,
-                    consecutive_exceptional_tool_failures=state.consecutive_exceptional_failures,
-                )
-                assistant_event = assistant_message(final_content)
-                self._event_store.append(conversation_id, assistant_event)
-                yield assistant_event
-
-                # ★ Provenance: check and emit metadata for frontend data cards.
-                # Persist to event store so history replay includes provenance cards.
-                _prov_result = check_provenance(final_content, fact_registry)
-                _prov_event = _build_provenance_event(fact_registry, _prov_result)
-                self._event_store.append(conversation_id, _prov_event)
-                yield _prov_event
-
-                elapsed_ms = int((time.perf_counter() - started_at) * 1000)
-                completed = JournalEntry(
-                    type="run.completed",
-                    data={"finish_reason": finish_reason or "stop"},
-                )
-                self._event_store.append(conversation_id, completed)
-                logger.info(
-                    "Streaming run completed %s",
-                    format_log_context(
-                        conversation_id=conversation_id,
-                        principal_id=principal_id,
-                        user_id=conversation.user_id,
-                        finish_reason=finish_reason or "stop",
-                        elapsed_ms=elapsed_ms,
-                    ),
-                    extra=build_log_extra(
-                        conversation_id=conversation_id,
-                        principal_id=principal_id,
-                        user_id=conversation.user_id,
-                        finish_reason=finish_reason or "stop",
-                        elapsed_ms=elapsed_ms,
-                    ),
-                )
-                self._trace(
-                    "run_completed", conversation_id,
-                    finish_reason=finish_reason or "stop",
-                    iterations=state.iteration,
-                    elapsed_ms=elapsed_ms,
-                )
-                yield completed
-                return
-
-            stopped_events = self._complete_with_iteration_limit_message(
-                conversation_id=conversation_id,
-                iteration_count=state.iteration,
-                fact_registry=fact_registry,
-            )
-            logger.warning(
-                "Streaming run hit iteration limit %s (completed with fallback)",
-                format_log_context(
-                    conversation_id=conversation_id,
-                    principal_id=principal_id,
-                    user_id=conversation.user_id,
-                    elapsed_ms=int((time.perf_counter() - started_at) * 1000),
-                ),
-                extra=build_log_extra(
-                    conversation_id=conversation_id,
-                    principal_id=principal_id,
-                    user_id=conversation.user_id,
-                    elapsed_ms=int((time.perf_counter() - started_at) * 1000),
-                ),
-            )
-            self._trace("run_failed", conversation_id, reason="iteration_limit")
-            for ev in stopped_events:
-                yield ev
-        finally:
-            self._lock_manager.release(conversation_id)
+    def _model_response(self, setup: _RuntimeSetup, request: ModelRequest, stream: bool) -> ModelResponse:
+        backend = self._backend_for(setup)
+        read_stream = getattr(backend, "stream", None)
+        if not stream or not callable(read_stream):
+            return backend.complete(request)
+        # A provider's text is still a candidate. Publish it only after the
+        # same checks used for non-streaming calls have finished.
+        chunks = []
+        calls = []
+        finish_reason = None
+        usage = None
+        for chunk in read_stream(request):
+            if chunk.type == "text" and chunk.text:
+                chunks.append(chunk.text)
+            elif chunk.type == "tool_call" and chunk.tool_call is not None:
+                calls.append(chunk.tool_call)
+            elif chunk.type == "done":
+                finish_reason = chunk.finish_reason
+                usage = getattr(chunk, "usage", None)
+        return ModelResponse(ChatMessage("assistant", "".join(chunks), tool_calls=calls), finish_reason, usage)
 
     def _resolve_model(self) -> str:
         return self._model_router.resolve(self._settings.default_model_alias)
@@ -1014,7 +814,11 @@ class AgentRuntime:
         capability_id: str | None = None,
         stage: str | None = None,
     ) -> JournalEntry:
-        data: dict[str, str] = {"reason": reason}
+        data = {
+            "reason": reason,
+            "execution_status": {"wall_clock_limit": "timed_out", "model_timeout": "timed_out", "cancelled": "cancelled"}.get(reason, "failed"),
+            "verification_status": "needs_evidence" if reason == "evidence_not_read" else "not_checked",
+        }
         if message is not None:
             data["message"] = message
         if capability_id is not None:
@@ -1046,6 +850,15 @@ class AgentRuntime:
         tool_schemas = self._tool_schemas(
             allowed_capability_ids, conversation.user_skill_snapshot.documents
         )
+
+        if self._evidence_file is not None:
+            return _RuntimeSetup(
+                model=(model_override or self._resolve_model()),
+                policy=ToolGuard(set(allowed_capability_ids)),
+                system_prompt=self._evidence_file.system_prompt,
+                tool_schemas=tool_schemas,
+                backend_override=backend_override,
+            )
 
         memory_context = self._build_memory_context(conversation)
 
@@ -1144,6 +957,7 @@ class AgentRuntime:
         content: str,
         tool_calls: list,
         state: _AgentRunState | None = None,
+        interruption: Callable[[], JournalEntry | None] | None = None,
     ) -> Iterator[JournalEntry]:
         tool_call_event = assistant_tool_calls(content, tool_calls)
         self._event_store.append(conversation_id, tool_call_event)
@@ -1188,6 +1002,7 @@ class AgentRuntime:
                 failed = JournalEntry(
                     type="run.failed",
                     data={
+                        "execution_status": "failed", "verification_status": "not_checked",
                         "reason": "capability_denied",
                         "capability_id": tool_call.name,
                         "message": str(exc),
@@ -1215,6 +1030,7 @@ class AgentRuntime:
                 failed = JournalEntry(
                     type="run.failed",
                     data={
+                        "execution_status": "failed", "verification_status": "not_checked",
                         "reason": "capability_unavailable",
                         "capability_id": tool_call.name,
                     },
@@ -1285,6 +1101,9 @@ class AgentRuntime:
                 ),
             )
             yield requested
+            if interruption is not None and (stopped := interruption()) is not None:
+                yield stopped
+                return
 
             execution = self._execute_tool_once(
                 conversation_id=conversation_id,
@@ -1313,7 +1132,7 @@ class AgentRuntime:
         self._event_store.append(conversation_id, assistant_event)
         completed = JournalEntry(
             type="run.completed",
-            data={"finish_reason": "tool_failure_limit"},
+            data={"finish_reason": "tool_failure_limit", "execution_status": "partial", "verification_status": "needs_evidence"},
         )
         self._event_store.append(conversation_id, completed)
         return [assistant_event, completed]
@@ -1378,7 +1197,7 @@ class AgentRuntime:
         self._event_store.append(conversation_id, assistant_event)
         completed = JournalEntry(
             type="run.completed",
-            data={"finish_reason": "iteration_limit_with_partial"},
+            data={"finish_reason": "iteration_limit_with_partial", "execution_status": "partial", "verification_status": "needs_evidence"},
         )
         self._event_store.append(conversation_id, completed)
         return [assistant_event, completed]
@@ -1444,6 +1263,7 @@ class AgentRuntime:
             failed = JournalEntry(
                 type="run.failed",
                 data={
+                    "execution_status": "failed", "verification_status": "not_checked",
                     "reason": "capability_denied",
                     "capability_id": capability_id,
                     "message": str(exc),
@@ -1471,6 +1291,7 @@ class AgentRuntime:
             failed = JournalEntry(
                 type="run.failed",
                 data={
+                    "execution_status": "failed", "verification_status": "not_checked",
                     "reason": "capability_unavailable",
                     "capability_id": capability_id,
                 },
@@ -1597,18 +1418,20 @@ class AgentRuntime:
     # ------------------------------------------------------------------
 
     def _trace(self, event_type: str, conversation_id: str, **payload: object) -> None:
-        """Fire-and-forget trace write (non-blocking, best-effort)."""
+        """Persist the opt-in evidence audit before CLI exit; ordinary runs log asynchronously."""
         if self._trace_writer is None or self._bridge is None:
             return
         try:
-            self._bridge.fire(
-                self._trace_writer.log(
-                    conversation_id=conversation_id,
-                    agent_name="cagent_os",
-                    event_type=event_type,
-                    **payload,
-                )
+            write = self._trace_writer.log(
+                conversation_id=conversation_id,
+                agent_name="cagent_os",
+                event_type=event_type,
+                **payload,
             )
+            if self._evidence_file is not None:
+                self._bridge.run(write)
+            else:
+                self._bridge.fire(write)
         except Exception:
             logger.debug("Trace write skipped", exc_info=True)
 

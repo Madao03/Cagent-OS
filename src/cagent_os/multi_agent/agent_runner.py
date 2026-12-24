@@ -24,12 +24,16 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Awaitable, Callable
+import threading
+from typing import Protocol
 from uuid import uuid4
 
 from cagent_os.config.paths import resolve_project_root
 from cagent_os.agents.run_engine import AgentRuntime
 from cagent_os.conversations.service import ConversationService
+from cagent_os.domain.models import PolicyView
+from cagent_os.multi_agent.schemas import RawDataDump, ResearchRunIncomplete
+from cagent_os.provenance import FactRegistry
 from cagent_os.user_skills import UserSkillService
 
 logger = logging.getLogger(__name__)
@@ -74,9 +78,37 @@ RESEARCHER_OUTPUT_HINT = """
 """
 
 
+# Research conversations on the shared Web runtime only use read-only market tools.
+RESEARCH_TOOLS = (
+    "financial.earnings.query", "financial.earnings.query_full", "financial.quote.query", "financial.quote.verified",
+    "financial.edgar.facts", "financial.edgar.release", "financial.ashare.report", "financial.fred",
+    "crypto.onchain.metrics", "crypto.derivatives.funding", "crypto.derivatives.oi",
+    "crypto.defi.tvl", "crypto.defi.stablecoins", "crypto.defi.revenue", "crypto.sentiment.fng",
+    "web.fetch",
+)
+
+
 # ── Principal / user identity for supervisor-spawned runs ─────────────
 SUPERVISOR_PRINCIPAL = "supervisor"
 SUPERVISOR_USER_ID = "supervisor_researcher"
+
+
+class ResearcherRunner(Protocol):
+    async def __call__(self, query: str, raw_data: RawDataDump | None = None) -> str: ...
+
+
+def _collected_facts(raw_data: RawDataDump | None) -> FactRegistry:
+    """Load only returned observations/excerpts; retrieval scores and model claims are not evidence."""
+    registry = FactRegistry()
+    for item in raw_data.items if raw_data else ():
+        if item.source == "fred" and isinstance(item.value, (float, int)):
+            registry.register_tool_result("financial.fred", {
+                "metric": item.metric, "value": item.value, "unit": item.unit, "published_at": item.timestamp,
+            })
+        elif item.source in {"web", "rag"} and item.raw_text:
+            capability = "financial.websearch" if item.source == "web" else "financial.rag.search"
+            registry.register_tool_result(capability, item.raw_text, {"url": item.url, "title": item.metric})
+    return registry
 
 
 def make_researcher_runner(
@@ -86,7 +118,10 @@ def make_researcher_runner(
     user_skill_service: UserSkillService,
     principal_id: str = SUPERVISOR_PRINCIPAL,
     user_id: str = SUPERVISOR_USER_ID,
-) -> Callable[[str], Awaitable[str]]:
+    model_override: str | None = None,
+    backend_override: object | None = None,
+    policy_snapshot: PolicyView | None = None,
+) -> ResearcherRunner:
     """Build an async callable that runs the full AgentRuntime for one query.
 
     The returned callable matches `SupervisorConfig.agent_runner` signature.
@@ -96,29 +131,23 @@ def make_researcher_runner(
       3. Runs the ReAct loop with the query + RESEARCHER_OUTPUT_HINT
       4. Returns the final assistant markdown (including the trailing JSON block)
     """
-    # Pre-load skill snapshot once — all calls reuse it
-    skill_snapshot = user_skill_service.load_snapshot(user_id)
     logger.info(
-        "Researcher runner initialized principal=%s user=%s skills=%d",
-        principal_id, user_id, len(skill_snapshot.documents),
+        "Researcher runner initialized principal=%s user=%s",
+        principal_id, user_id,
     )
 
-    async def runner(query: str) -> str:
+    async def runner(query: str, raw_data: RawDataDump | None = None) -> str:
         # Use a unique conversation_id per call so each sub-agent run
         # produces its own trace span (Phase 4d Langfuse requirement)
         conversation_id = f"sup-{uuid4().hex[:12]}"
         # Create conversation via service (it assigns a new id internally,
         # but we pass our id-via-override path below for traceability)
-        try:
-            conversation = conversation_service.create_conversation(
-                principal_id=principal_id,
-                user_id=user_id,
-                user_skill_snapshot=skill_snapshot,
-            )
-            conv_id = conversation.conversation_id
-        except Exception as exc:
-            logger.exception("Researcher runner: create_conversation failed: %s", exc)
-            return ""
+        conversation = conversation_service.create_conversation(
+            principal_id=principal_id, user_id=user_id,
+            user_skill_snapshot=user_skill_service.load_snapshot(user_id),
+            policy_snapshot=policy_snapshot, conversation_id=conversation_id,
+        )
+        conv_id = conversation.conversation_id
 
         logger.info(
             "Researcher runner invoked conv=%s query_len=%d",
@@ -133,53 +162,48 @@ def make_researcher_runner(
         # from the Supervisor's async context without blocking the loop.
         loop = asyncio.get_event_loop()
 
+        stop = threading.Event()
+
         def _run_sync() -> str:
             final_content = ""
-            try:
-                for event in run_engine.run(
-                    conversation_id=conv_id,
-                    principal_id=principal_id,
-                    user_content=augmented_content,
-                ):
-                    if event.type == "message.assistant_added":
-                        final_content = event.content or ""
-                    # Other events (run.started, tool_*, run.completed)
-                    # are emitted for trace but we only need final text
-            except Exception as exc:
-                logger.exception(
-                    "Researcher runner: AgentRuntime.run failed conv=%s: %s",
-                    conv_id, exc,
-                )
+            terminal = None
+            for event in run_engine.run(
+                conversation_id=conv_id, principal_id=principal_id, user_content=augmented_content,
+                stop_requested=stop.is_set, model_override=model_override, backend_override=backend_override,
+                collected_facts=_collected_facts(raw_data),
+            ):
+                if event.type == "message.assistant_added":
+                    final_content = event.content
+                if event.type in {"run.completed", "run.failed"}:
+                    terminal = event
+            if terminal is None:
+                raise ResearchRunIncomplete("failed", "needs_evidence", "Missing research completion event")
+            execution = terminal.data.get("execution_status", "failed")
+            verification = terminal.data.get("verification_status", "not_checked")
+            if execution != "completed" or verification == "needs_evidence":
+                reason = terminal.data.get("reason") or terminal.data.get("finish_reason") or execution
+                raise ResearchRunIncomplete(execution, verification, f"Researcher ended: {reason}")
             return final_content
 
         try:
-            result = await loop.run_in_executor(None, _run_sync)
-            logger.info(
-                "Researcher runner completed conv=%s output_len=%d",
-                conv_id, len(result),
-            )
-            return result
-        except Exception as exc:
-            logger.exception(
-                "Researcher runner: executor failed conv=%s: %s", conv_id, exc,
-            )
-            return ""
+            return await loop.run_in_executor(None, _run_sync)
+        finally:
+            # wait_for can cancel this coroutine while the provider call is in flight.
+            stop.set()
 
     return runner
 
 
 # ── Default-runner factory (used by CronAgent) ────────────────────────
-def build_default_runner() -> Callable[[str], Awaitable[str]] | None:
+def build_default_runner() -> ResearcherRunner | None:
     """Construct a default runner using the global config.
 
     Returns None if any dependency is missing (RAG/MCP/LLM backend) so
-    that SupervisorConfig.agent_runner stays None and the Supervisor
-    falls back to template mode gracefully.
+    that the supervisor can report the missing research worker explicitly.
     """
     try:
         from cagent_os.config import get_settings
         from cagent_os.conversations.repository import InMemoryConversationRepository
-        from cagent_os.conversations.service import ConversationService
         from cagent_os.llm.factory import create_backend
         from cagent_os.plugins import ToolDispatcher, ToolRegistry
         from cagent_os.plugins.financial.plugin import FinancialPlugin

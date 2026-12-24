@@ -28,6 +28,7 @@ Inheritance rules (§3):
 from __future__ import annotations
 
 import ast
+from calendar import monthrange
 import logging
 import math as _math
 import re
@@ -78,57 +79,50 @@ def _period_to_query(label: str) -> tuple[str, str]:
         year = int(m.group(1))
         q = int(m.group(2))
         month = q * 3
-        return (f"{year}-{month:02d}-30" if month != 12 else f"{year}-12-31", "quarter")
+        return (f"{year}-{month:02d}-{monthrange(year, month)[1]}", "quarter")
     # Q4 2025 format (with space)
     m = _re.match(r'^Q([1-4])\s+(\d{4})$', label, _re.IGNORECASE)
     if m:
         q = int(m.group(1))
         year = int(m.group(2))
         month = q * 3
-        return (f"{year}-{month:02d}-30" if month != 12 else f"{year}-12-31", "quarter")
+        return (f"{year}-{month:02d}-{monthrange(year, month)[1]}", "quarter")
     return ("", "")
 
 
 def _find_fact_by_caliber_period(
     registry: FactRegistry, caliber: str, period_end: str, period_type: str,
 ) -> Fact | None:
-    """Find a fact in registry by caliber + period_end + period_type.
-
-    Used for semantic references like net_income@2025Q4.
-    Matches case-insensitively on caliber.
-
-    ★ Also matches by ticker for quote.query fields (e.g., price@MSFT,
-    fifty_two_week_high@MSFT) — when period_end is empty, match by
-    ticker on any field whose value matches the caliber.
-    """
-    caliber_lower = caliber.lower()
+    """Resolve a unique filing field. Prefer explicit issuer labels to calendar dates."""
+    caliber_aliases = (
+        {"free_cash_flow", "fcf"},
+        {"capital_expenditure", "capex", "capital_expenditures"},
+        {"operating_cash_flow", "ocf", "cash_from_operations"},
+        {"revenue", "total_revenue", "revenues"},
+        {"net_income", "net_income_loss"},
+        {"operating_income", "income_from_operations"},
+    )
+    name = caliber.lower()
+    targets = next((aliases for aliases in caliber_aliases if name in aliases), {name})
+    matches = {}
     for f in registry.facts:
-        if f.kind not in ("data", "derived"):
+        if f.kind not in {"data", "derived"} or f.caliber.lower() not in targets:
             continue
-        f_caliber = (getattr(f, 'caliber', '') or '').lower()
-        # ★ Fuzzy caliber matching: support common aliases
-        caliber_aliases = {
-            "fcf": {"free_cash_flow", "fcf"},
-            "capex": {"capital_expenditure", "capex", "capital_expenditures"},
-            "ocf": {"operating_cash_flow", "ocf", "cash_from_operations"},
-            "revenue": {"revenue", "total_revenue", "revenues"},
-            "net_income": {"net_income", "net_income_loss"},
-            "operating_income": {"operating_income", "income_from_operations"},
-        }
-        # Expand caliber to include aliases
-        target_calibers = {caliber_lower}
-        for key, aliases in caliber_aliases.items():
-            if caliber_lower in aliases:
-                target_calibers |= aliases
-        if f_caliber in target_calibers:
-            f_period_end = getattr(f, 'period_end', '') or ''
-            f_period_type = getattr(f, 'period_type', '') or ''
-            if not period_end:
-                # No period constraint — match by caliber only (e.g., quote fields)
-                return f
-            if f_period_end == period_end and f_period_type == period_type:
-                return f
-    return None
+        if f.period_type != period_type:
+            continue
+        if f.fiscal_year is not None and f.fiscal_period:
+            # Here period_end is the label parsed as a calendar date, not the
+            # required reporting date. E.g. FY2026 Q1 may end in April 2025.
+            fp = "FY" if period_type == "fiscal_year" else f"Q{int(period_end[5:7]) // 3}"
+            if str(f.fiscal_year) != period_end[:4] or f.fiscal_period.upper() != fp:
+                continue
+        elif f.period_end != period_end:
+            continue
+        matches.setdefault(f.stable_id, f)
+    if len(matches) > 1:
+        raise ValueError(f"Ambiguous reference to {caliber} in {period_end}. Use explicit fact IDs.")
+    return next(iter(matches.values()), None)
+
 
 # ── Precision ranking ───────────────────────────────────────────
 # Lower rank = fewer significant digits = lower precision.
@@ -226,6 +220,7 @@ class VerifiedDerivation:
     derivation: Derivation
     parent_facts: list[Fact]
     computed_value: float
+    resolved_formula: str = ""
     formula_display: str = ""           # "net_income / revenue"
     result_display_hint: str = ""       # "≈ 2.3%" (precision-aware)
     audited: bool | None = None
@@ -368,31 +363,31 @@ def verify_derivations(
         parents: list[Fact] = []
         missing: list[str] = []
 
-        # Look up by fact_id
-        for pid in d.parent_ids:
-            fact = fact_map.get(pid)
-            if fact is None:
-                missing.append(pid)
-            else:
-                parents.append(fact)
+        # Substitute the complete token, never a prefix such as f:0:1 in f:0:10.
+        def resolve(match: re.Match) -> str:
+            caliber, label = match.groups()
+            period_end, period_type = _period_to_query(label)
+            found = _find_fact_by_caliber_period(registry, caliber, period_end, period_type)
+            if found is None:
+                missing.append(match.group())
+                return match.group()
+            return found.id
 
-        # Look up by caliber@period
-        for caliber, period_label in d.parent_semantic:
-            period_end, period_type = _period_to_query(period_label)
-            if not period_end:
-                missing.append(f"{caliber}@{period_label} (unknown period format)")
-                continue
-            # Find fact by caliber + period_end + period_type
-            found = _find_fact_by_caliber_period(
-                registry, caliber, period_end, period_type,
-            )
-            if found:
-                parents.append(found)
-                # Also add to fact_map under the semantic name for formula eval
-                sem_key = f"{caliber}@{period_label}"
-                fact_map[sem_key] = found
+        try:
+            eval_formula = _SEMANTIC_REF_RE.sub(resolve, d.formula)
+        except ValueError as exc:
+            d._error = str(exc)
+            errors.append(d._error)
+            continue
+        for pid in _FACT_ID_RE.findall(eval_formula):
+            if pid in fact_map:
+                parents.append(fact_map[pid])
             else:
-                missing.append(f"{caliber}@{period_label}")
+                missing.append(pid)
+        if d.parent_semantic and len({p.ticker for p in parents if p.ticker}) > 1:
+            d._error = "Ambiguous cross-subject derivation. Use explicit fact IDs."
+            errors.append(d._error)
+            continue
 
         if missing:
             err = f"Missing parent facts: {missing} (derivation: {d.line})"
@@ -448,13 +443,7 @@ def verify_derivations(
             # one parent's standard couldn't be determined. The known
             # standard from other parents is still valid for inheritance.
 
-        # 3. Evaluate formula — replace semantic refs with fact_ids first
-        eval_formula = d.formula
-        for caliber, period_label in d.parent_semantic:
-            sem_key = f"{caliber}@{period_label}"
-            if sem_key in fact_map:
-                eval_formula = eval_formula.replace(sem_key, fact_map[sem_key].id)
-
+        # 3. Evaluate using the exact ordered inputs.
         try:
             computed = _evaluate_formula(eval_formula, parents)
         except Exception as exc:
@@ -469,7 +458,7 @@ def verify_derivations(
         else:
             rel_error = abs(d.claimed_result - computed)
 
-        if rel_error > tolerance:
+        if not _math.isfinite(computed) or not _math.isfinite(d.claimed_result) or rel_error > tolerance:
             err = (
                 f"Result mismatch: claimed={d.claimed_result}, "
                 f"computed={computed} (rel_err={rel_error:.3f}) "
@@ -494,13 +483,16 @@ def verify_derivations(
         derived_precision = _precision_min(parents)
 
         # Build display formula
-        formula_display = _build_display_formula(d.formula, parents)
+        formula_display = _build_display_formula(eval_formula, parents)
+        indexes = iter(range(len(parents)))
+        resolved_formula = _FACT_ID_RE.sub(lambda _: f"p{next(indexes)}", eval_formula)
 
         vd = VerifiedDerivation(
             derivation=d,
             parent_facts=parents,
             computed_value=computed,
             formula_display=formula_display,
+            resolved_formula=resolved_formula,
             result_display_hint=_precision_display_hint(derived_precision, computed),
             audited=derived_audited,
             currency=derived_currency,
@@ -533,28 +525,9 @@ def _evaluate_formula(formula: str, parents: list[Fact]) -> float:
             raise ValueError(f"Fact {p.id} value is not numeric: {p.value}") from exc
         value_index[p.id] = v
 
-    # Replace all references (fact_id or semantic) with safe identifiers
-    safe_formula = formula.strip()
-    ref_to_safe: dict[str, str] = {}
-    safe_value_map: dict[str, float] = {}
-
-    # Find all references: fact_ids (f:\d+:\d+) and semantics (\w+@\w+)
-    all_refs = _FACT_ID_RE.findall(safe_formula) + [
-        f"{caliber}@{period}"
-        for caliber, period in _SEMANTIC_REF_RE.findall(safe_formula)
-    ]
-    for ref in all_refs:
-        if ref in ref_to_safe:
-            continue
-        safe_id = "__" + ref.replace(":", "_").replace("@", "_at_")
-        ref_to_safe[ref] = safe_id
-        safe_formula = safe_formula.replace(ref, safe_id)  # replace ALL occurrences
-
-        # Look up value: try fact_id first, then semantic key
-        if ref in value_index:
-            safe_value_map[safe_id] = value_index[ref]
-        else:
-            raise ValueError(f"Reference '{ref}' not found in parent facts")
+    # Semantic references have already been resolved to fact IDs.
+    safe_value_map = {"__" + fid.replace(":", "_"): value for fid, value in value_index.items()}
+    safe_formula = _FACT_ID_RE.sub(lambda m: "__" + m[0].replace(":", "_"), formula.strip())
 
     # Parse the safe formula
     try:
@@ -633,10 +606,7 @@ def _build_display_formula(formula: str, parents: list[Fact]) -> str:
         label = p.caliber or p.display or p.id
         id_to_label[p.id] = label
 
-    result = formula
-    for fid, label in id_to_label.items():
-        result = result.replace(fid, label)
-    return result
+    return _FACT_ID_RE.sub(lambda m: id_to_label.get(m[0], m[0]), formula)
 
 
 def format_derived_fact_display(vd: VerifiedDerivation) -> str:
@@ -673,7 +643,9 @@ def register_derived_facts(
     for vd in derivations.verified:
         parents = vd.parent_facts
         source = "+".join(sorted(set(p.source for p in parents if p.source)))
-        parent_ids_str = ",".join(sorted(vd.derivation.parent_ids))
+        parent_ids = tuple(p.stable_id for p in parents)
+        subjects = {p.ticker for p in parents}
+        ticker = next(iter(subjects)) if len(subjects) == 1 else ""
 
         fact = Fact(
             id=registry.next_id(),
@@ -686,7 +658,8 @@ def register_derived_facts(
             currency=vd.currency,
             accounting_standard=vd.accounting_standard,
             precision=vd.precision,
-            caliber=f"derived({parent_ids_str})",
+            caliber="derived", ticker=ticker, parent_ids=parent_ids,
+            formula=vd.resolved_formula, calculation_version="derived-v1",
             confidence="medium",
         )
         registry._facts.append(fact)
@@ -709,7 +682,9 @@ def register_derived_facts(
                 currency=vd.currency,
                 accounting_standard=vd.accounting_standard,
                 precision=vd.precision,
-                caliber=f"derived({parent_ids_str})",
+                caliber="derived", ticker=ticker, parent_ids=parent_ids,
+                formula=f"({vd.resolved_formula}) * 100", calculation_version="derived-v1",
+                unit="%",
                 confidence="medium",
             )
             registry._facts.append(pct_fact)

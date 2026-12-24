@@ -1,0 +1,50 @@
+/* Single-decision journal in the portfolio shell. */
+#main:has(#b-journal) #view-heading .heading,
+#main:has(#b-journal) .g-bar{display:none}
+#b-journal{max-width:1500px;margin:18px auto 0;font-variant-numeric:tabular-nums}
+.b-tabs{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+#b-journal nav.b-tabs{border-bottom:1px solid var(--rule);margin:8px 0 18px;gap:0 18px}
+.b-tab{font:550 12px/1.55 var(--font-display);border-radius:5px;color:var(--ink-2);padding:5px 8px;min-width:0}
+.b-tab:hover{color:var(--verified)}
+.b-tab[aria-pressed=true]{background:var(--paper-sunk);color:var(--verified)}
+#b-journal nav .b-tab{font-size:14px;border-radius:0;background:none;padding:11px 2px 10px;border-bottom:2px solid transparent}
+#b-journal nav .b-tab[aria-pressed=true]{border-color:var(--verified);color:var(--ink)}
+#b-journal .b-heading h1{font:650 28px/1.35 var(--font-display);letter-spacing:-.025em;margin:0}
+.b-heading{margin:0 0 18px}
+.b-heading .p-tools{gap:4px 14px}
+.b-layout{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);align-items:start;gap:16px}
+.b-layout aside{min-width:0;display:grid;gap:14px}
+.b-layout .p-metrics{margin:12px 0}
+#b-journal .p-metrics b{font-size:18px;line-height:1.65}
+.b-history{list-style:none;margin:17px 0 0;padding:0}
+.b-history li{display:grid;grid-template-columns:99px minmax(0,1fr);line-height:1.55;position:relative;padding:0}
+.b-history li>div{border-left:1px solid var(--rule);padding:0 0 16px 19px;position:relative}
+.b-history li:last-child>div{border-color:transparent;padding-bottom:3px}
+.b-history li>div::before{content:"";position:absolute;top:6px;left:-4px;border-radius:50%;background:var(--verified);width:7px;height:7px;box-shadow:0 0 0 4px var(--paper-raised)}
+.b-history li p,.b-order p{white-space:pre-wrap;margin:3px 0;font-size:13px}
+.b-history time{font:500 12px/1.7 var(--font-mono);color:var(--ink-2)}
+.b-history small{display:block;line-height:1.6}
+.b-history .b-duplicate{color:var(--ink-2);font-size:13px}
+.b-history .b-duplicate>div::before{background:var(--rule)}
+.b-order{margin:10px 0 5px;padding-top:10px;border-top:1px solid var(--rule-soft)}
+.b-warning,.b-cash{font-size:13px;margin:9px 0 2px;background:var(--flag-bg);color:var(--flag);border-radius:5px;padding:6px 10px}
+.b-cash{color:var(--verified);background:var(--paper-sunk)}
+#b-reviews .p-tools{gap:6px}
+#b-reviews .p-line+.p-hint{margin-top:10px}
+@media(max-width:1170px){
+  .b-layout{grid-template-columns:minmax(0,1fr)}
+  .b-layout aside{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:650px){
+  #b-journal nav.b-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
+  #b-journal nav .b-tab{font-size:13px;text-align:left}
+  .b-layout,.b-layout aside{gap:10px}
+  #b-journal .b-heading h1{font-size:23px}
+  .b-history li{grid-template-columns:56px minmax(0,1fr)}
+  .b-history li>div{padding-left:13px}
+  .b-history time{max-width:46px;font-size:11px}
+  #b-journal .b-tab{min-height:34px}
+}
+#b-journal .b-summary{font-size:15px;font-weight:560;color:var(--ink);margin:0 0 16px;padding:1px 12px;border-left:3px solid var(--verified)}
+.b-history .p-link{font-size:12px;color:var(--ink-2);margin-left:6px;padding-block:0}
+.b-history .p-link:hover{color:var(--verified)}

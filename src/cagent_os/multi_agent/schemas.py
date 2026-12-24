@@ -26,15 +26,26 @@ class ValuationMetrics(BaseModel):
 
 
 class DataCitation(BaseModel):
-    metric: str
-    value: float
-    source: str
-    confidence: float = Field(ge=0.0, le=1.0)
+    metric: str = Field(min_length=1)
+    value: float = Field(allow_inf_nan=False)
+    source: str = Field(min_length=1)
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+
+
+class ResearchRunIncomplete(RuntimeError):
+    """A worker ended without a usable research candidate."""
+
+    def __init__(self, execution_status: str, verification_status: str, reason: str):
+        super().__init__(reason)
+        self.execution_status = execution_status
+        self.verification_status = verification_status
 
 
 class AnalysisReport(BaseModel):
     ticker: str
     thesis: str
+    recommendation: Literal["accumulate", "hold", "reduce", "avoid"] | None = None
+    confidence: Literal["high", "medium", "low"] | None = None
     valuation: ValuationMetrics = Field(default_factory=ValuationMetrics)
     risks: list[str] = Field(default_factory=list)
     catalysts: list[str] = Field(default_factory=list)
@@ -84,7 +95,7 @@ class DecisionSummary(BaseModel):
     conclusion: str                        # 1-2 sentence verdict
     key_evidence: list[str] = Field(default_factory=list)   # top 3 data points
     key_risks: list[str] = Field(default_factory=list)       # top 2 risks
-    confidence: Literal["high", "medium", "low"] = "medium"
+    confidence: Literal["high", "medium", "low"] | None = None
     references: list[str] = Field(default_factory=list)     # source citations
     generated_at: datetime = Field(default_factory=datetime.utcnow)
     raw_text: str = ""                    # full text before compression

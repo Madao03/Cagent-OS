@@ -14,18 +14,20 @@ Design principles:
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
 logger = logging.getLogger(__name__)
 
 # ── period_type domain ──────────────────────────────────────────
-# All adapters MUST use one of these three values.
-# Do NOT introduce synonyms (ytd, accumulated, half_year, etc.) —
-# the registry normalizes on these three strings.
+# Adapters use these canonical period types.
+# Six disclosed months need not begin at a fiscal year boundary, so
+# keep them distinct from both a single quarter and a YTD cumulative.
 
 PERIOD_TYPE_FISCAL_YEAR = "fiscal_year"   # 全年 (EDGAR, A-share 年报)
 PERIOD_TYPE_QUARTER = "quarter"            # 单季 (A-share 差分值也归这里)
@@ -35,7 +37,20 @@ PERIOD_TYPES = frozenset({
     PERIOD_TYPE_FISCAL_YEAR,
     PERIOD_TYPE_QUARTER,
     PERIOD_TYPE_CUMULATIVE,
+    "half_year",
+    "instant",
 })
+
+
+def _subject(data: dict[str, Any]) -> str:
+    """Keep the qualified asset intact. Never assign a batch to each ticker."""
+    for name in ("ticker", "symbol", "asset", "symbols"):
+        key = data.get(name)
+        if isinstance(key, list) and len(key) == 1:
+            key = key[0]
+        if isinstance(key, str) and key.strip():
+            return key.strip().upper()
+    return ""
 
 
 def _normalize_ticker(raw: str) -> str:
@@ -137,6 +152,28 @@ class Fact:
     confidence: str = "high"   # "high" | "medium" | "low"
     precision: str = ""        # "2_sig_digits_from_billion" | "" — significant digits info
 
+    ticker: str = ""
+    fiscal_year: int | None = None
+    fiscal_period: str = ""
+    tag_used: str = ""
+    evidence_id: str = ""
+    parent_ids: tuple[str, ...] = ()
+    formula: str = ""
+    calculation_version: str = ""
+
+    @property
+    def stable_id(self) -> str:
+        """Independent of transient turn/sequence IDs and ingestion order."""
+        key = (
+            self.kind, self.ticker, self.source, self.accession, self.evidence_id,
+            self.url, self.tag_used, self.caliber, self.fiscal_year, self.fiscal_period,
+            self.period_start, self.period_end, self.period_type, self.currency,
+            self.accounting_standard, self.unit, self.venue, self.interval,
+            self.value, self.parent_ids, self.formula, self.calculation_version,
+        )
+        payload = json.dumps(key, sort_keys=True, default=str, separators=(",", ":"))
+        return "fact:" + hashlib.sha256(payload.encode()).hexdigest()
+
     def __post_init__(self) -> None:
         """Validate structural constraints on Fact fields.
 
@@ -153,7 +190,10 @@ class Fact:
             )
 
     def to_dict(self) -> dict[str, Any]:
-        return {k: v for k, v in self.__dict__.items() if v != "" and v is not None}
+        fields = {k: v for k, v in vars(self).items() if v != "" and v is not None}
+        if not self.parent_ids:
+            fields.pop("parent_ids")
+        return {**fields, "stable_id": self.stable_id}
 
 
 class FactRegistry:
@@ -169,8 +209,9 @@ class FactRegistry:
         # Later: look up by value, by fact_id, or export all
     """
 
-    def __init__(self, turn: int = 0) -> None:
+    def __init__(self, turn: int = 0, *, text_citation_limit: int | None = 5000) -> None:
         self._turn = turn
+        self._text_citation_limit = text_citation_limit
         self._facts: list[Fact] = []
         self._seq = 0
         self._out_of_coverage: dict[str, str] = {}  # ticker → reason (institutional)
@@ -201,29 +242,12 @@ class FactRegistry:
         Even one fact (from EDGAR, akshare, etc.) means the ticker is NOT
         all_tools_failed — partial failure is not full failure.
 
-        ★ Safety net: if the registry has ANY facts at all this turn, we
-        do a prefix-match fallback for targeted tickers not found by
-        exact normalized match. This prevents false "all failed" declarations
-        when the ticker format differs between tool call and fact registration
-        (e.g., "BTC-USD" vs "BTC"). A false declaration is worse than no
-        declaration — it damages credibility.
+        Compare normalized tickers exactly. A fact for MU cannot cover M.
         """
         failed = {}
-        has_any_facts = len(self._facts) > 0
         for t in sorted(self._targeted_tickers):
-            if t in self._ticker_fact_ids or t in self._out_of_coverage:
-                continue
-            # Safety-net prefix match: if registry has facts and the targeted
-            # ticker is a prefix of (or contained in) any registered ticker,
-            # treat it as having facts rather than declaring failure.
-            if has_any_facts:
-                matched = any(
-                    t in registered_t or registered_t in t
-                    for registered_t in self._ticker_fact_ids
-                )
-                if matched:
-                    continue
-            failed[t] = "all_structured_tools_failed"
+            if t not in self._ticker_fact_ids and t not in self._out_of_coverage:
+                failed[t] = "all_structured_tools_failed"
         return failed
 
     @property
@@ -278,7 +302,7 @@ class FactRegistry:
         else:
             content = result
 
-        if content is None:
+        if content is None or (isinstance(content, dict) and content.get("success") is False):
             return []
 
         # Route to type-specific extractors
@@ -302,33 +326,12 @@ class FactRegistry:
 
         self._facts.extend(registered)
 
-        # ★ Associate facts with ticker for accurate all_tools_failed detection.
-        # Fact objects don't carry a ticker field (ticker is in the tool call
-        # arguments, not the result data), so we track the mapping separately.
-        # This is the authoritative source for "does this ticker have any facts?"
-        # ★ Read ALL ticker-like argument keys (different adapters use different names):
-        #   ticker  → financial.quote / financial.edgar.*
-        #   symbols → batch quote queries
-        #   asset   → crypto.onchain.metrics (single asset)
-        #   symbol  → crypto.derivatives (single symbol)
-        ticker_keys = ("ticker", "symbols", "asset", "symbol")
-        ticker_vals: list[str] = []
-        if arguments:
-            for key in ticker_keys:
-                val = arguments.get(key)
-                if isinstance(val, str) and val.strip():
-                    ticker_vals.append(val)
-                elif isinstance(val, list):
-                    ticker_vals.extend(str(s) for s in val if s)
-
-        for raw_ticker in ticker_vals:
-            t = _normalize_ticker(raw_ticker)
-            if not t:
-                continue
-            if t not in self._ticker_fact_ids:
-                self._ticker_fact_ids[t] = set()
-            for f in registered:
-                self._ticker_fact_ids[t].add(f.id)
+        fallback = _subject(arguments)
+        for fact in registered:
+            fact.ticker = fact.ticker or fallback
+            if fact.ticker:
+                key = _normalize_ticker(fact.ticker)
+                self._ticker_fact_ids.setdefault(key, set()).add(fact.id)
 
         return registered
 
@@ -389,7 +392,7 @@ class FactRegistry:
         return [Fact(
             id=self.next_id(),
             kind="verified_citation",
-            value=text[:5000],  # Cap at 5K chars for registry size
+            value=text[:self._text_citation_limit],
             display=title or source,
             source=source,
             capability=capability_id,
@@ -413,12 +416,17 @@ class FactRegistry:
         """
         facts: list[Fact] = []
 
-        # Determine source from capability_id
         source = self._infer_source(capability_id)
+        if capability_id == "financial.quote.verified":
+            source = data.get("source") or "cross_validated"
 
         # Common provenance fields that apply to all facts from this call
         common = {
             "source": source,
+            "ticker": _subject(data) or _subject(arguments),
+            "fiscal_year": data.get("fiscal_year"),
+            "fiscal_period": data.get("fiscal_period", ""),
+            "evidence_id": data.get("evidence_id", ""),
             "capability": capability_id,
             "audited": data.get("audited"),
             "currency": data.get("currency", ""),
@@ -445,7 +453,8 @@ class FactRegistry:
             "definition", "zscore_definition", "zscore_window",
             "execution_time", "degraded_from", "degradation_reason",
             "found", "document", "form", "filing_date",
-            "available", "count", "total",
+            "available", "count", "total", "observations", "requested_period",
+            "fiscal_year", "fiscal_period", "missing_metrics", "needs_evidence",
         }
 
         # ★ Pipeline metadata blacklist: fields that look like data (numeric)
@@ -491,7 +500,7 @@ class FactRegistry:
                     kind="data",
                     value=value,
                     display=str(value),
-                    caliber=key,
+                    caliber=(data.get("metric") or key) if key == "value" else key,
                     precision=precision_info,
                     **{k: v for k, v in common.items() if v is not None and v != ""},
                 )
@@ -526,7 +535,8 @@ class FactRegistry:
                         _META_OVERRIDE_KEYS = (
                             "period_start", "period_end", "period_type",
                             "currency", "accounting_standard", "source_tier",
-                            "audited", "accession",
+                            "audited", "accession", "unit", "tag_used", "evidence_id",
+                            "fiscal_year", "fiscal_period",
                         )
                         for mk in _META_OVERRIDE_KEYS:
                             if mk in sub_val and sub_val[mk] is not None:
@@ -538,7 +548,9 @@ class FactRegistry:
                             merged["period_end"] = sub_val["end_date"]
                         # LANE 1 uses "fiscal_period" (e.g., "FY", "Q4"); map to period_type
                         fp = sub_val.get("fiscal_period", "")
-                        if fp == "FY":
+                        if sub_val.get("period_kind") in PERIOD_TYPES:
+                            merged["period_type"] = sub_val["period_kind"]
+                        elif fp == "FY":
                             merged["period_type"] = "fiscal_year"
                         elif fp and fp.startswith("Q"):
                             merged["period_type"] = "quarter"
@@ -563,9 +575,12 @@ class FactRegistry:
                 for item in value:
                     if isinstance(item, dict):
                         item_common = {**common}
+                        if _subject(item):
+                            item_common["ticker"] = _subject(item)
                         # Override with item-specific provenance
                         for meta_key in ["period_start", "period_end", "period_type",
-                                          "currency", "accounting_standard", "source_tier", "audited", "accession"]:
+                                          "currency", "accounting_standard", "source_tier", "audited", "accession",
+                                          "unit", "tag_used", "fiscal_year", "fiscal_period", "evidence_id"]:
                             if meta_key in item:
                                 item_common[meta_key] = item[meta_key]
 
@@ -728,12 +743,8 @@ class FactRegistry:
         # Keywords indicating the output number should be negative
         LOSS_KEYWORDS = {"亏损", "损失", "下降", "减少", "负", "净亏",
                          "loss", "decrease", "decline", "negative", "drop"}
-        GAIN_KEYWORDS = {"利润", "盈利", "增长", "增加", "正", "净利",
-                         "profit", "gain", "increase", "growth", "positive"}
-
         context_lower = sign_context.lower()
         implies_negative = any(kw in sign_context or kw in context_lower for kw in LOSS_KEYWORDS)
-        implies_positive = any(kw in sign_context or kw in context_lower for kw in GAIN_KEYWORDS)
 
         # Collect ALL matching facts, then prefer audited
         matches: list[Fact] = []
@@ -772,7 +783,7 @@ class FactRegistry:
             if matched:
                 matches.append(fact)
 
-        if not matches:
+        if not matches or len({f.ticker for f in matches}) > 1:
             return None
 
         # ★ Priority: audited=True first, then source_tier=primary, then first match

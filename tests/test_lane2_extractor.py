@@ -173,6 +173,19 @@ class TestTraceability:
 class TestSignIntegrity:
     """防止括号分离 cell 导致净亏损变净利润（最高危静默错误）"""
 
+    @pytest.mark.parametrize("period_type,start,end,amount", [
+        ("fiscal_year", "2024-01-01", "2024-12-31", -6_658_138_000),
+        ("fiscal_year", "2025-01-01", "2025-12-31", -2_771_402_000),
+        ("quarter", "2024-10-01", "2024-12-31", -1_556_013_000),
+        ("quarter", "2025-07-01", "2025-09-30", -751_048_000),
+        ("quarter", "2025-10-01", "2025-12-31", -44_258_000),
+    ])
+    def test_operating_result_uses_gaap_subtotal(self, extracted_data, period_type, start, end, amount):
+        """EX-99.1 annual and quarterly statements, 'Loss from operations', RMB thousands."""
+        record = extracted_data.get_record(period_type, start, end)
+        assert record["currency"] == "CNY"
+        assert record["operating_income"] == amount
+
     def test_fy2025_net_income_is_negative(self, extracted_data):
         """FY2025 净利润应为负（-¥1.14B），首次季度盈利但全年仍亏"""
         fy = extracted_data.get_record("fiscal_year", "2025-01-01", "2025-12-31")

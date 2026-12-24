@@ -7,6 +7,56 @@
 
 CagentOS 是一个用 Python 构建金融投研 AI Agent 的框架。核心实现了 ReAct 循环 + 事件溯源的运行时,围绕它构建了插件化工具系统、跨会话记忆、一个追溯每个数字到源头的数字溯源层、以及一个专门为金融数据设计的数据完整性防线。
 
+## CagentOS 2.0 · Goal 04D 双人工作台
+
+双击 [try_dual.command](scripts/try_dual.command)。已有内测账号直接登录，首次使用从启动终端复制本机一次性邀请码注册。在「今日 → 试跑 P2b」体验 70 日合成样例。独立内测库默认没有个人资料。仅本机可用，未开放远程访问。[双人试跑与每日策略](docs/CAGENTOS_2_STRATEGY_MERGE.md) · [登录与验收](docs/CAGENTOS_2_GOAL04D.md) · [路线图](docs/CAGENTOS_2_ROADMAP.html#goal-04d)
+
+## CagentOS 2.0 · Goal 04C 策略验证
+
+双击 [try_validation.command](scripts/try_validation.command) 直接进入「策略 → 策略验证」。用合成样本核对五组结果，移除一份原件，或在预留的 40 个交易日只改等待天数。独立本机演练，不修改原工作台。[验收与实拍](docs/CAGENTOS_2_GOAL04C.md) · [对照口径](docs/CAGENTOS_2_04C_MATH.md) · [P2b 核对](docs/CAGENTOS_2_04C_P2B.md)
+
+## CagentOS 2.0 · Goal 04B 执行与个人复盘
+
+双击 [try_execution.command](scripts/try_execution.command) 进入独立的离线 BTC 演练。先核对增量仓的委托、成交和撤销，再看未成交的现金结果与晚到回报。演练不连接账户，保留已有工作台。[验收步骤](docs/CAGENTOS_2_GOAL04B.md) · [导入格式](docs/CAGENTOS_2_04B_IMPORT.md) · [计算口径](docs/CAGENTOS_2_04B_MATH.md)
+
+## CagentOS 2.0 · Goal 04A 组合里的这一笔
+
+双击 [try_decision.command](scripts/try_decision.command) 直接体验 MU 双批演练。它使用同一工作台，数据与日常目录隔离，可与旧服务并行。普通入口重启后也能从「组合」记录自己的模拟决定。[验收与实拍](docs/CAGENTOS_2_GOAL04A.md) · [六维口径](docs/CAGENTOS_2_04A_MATH.md)
+
+## CagentOS 2.0 · 入口修正与 Goal 02
+
+重启 [open_cagent.command](scripts/open_cagent.command) 后，在「今日」核对持仓日报和自选，在「策略」选择 P2b 合成演练或本地样本回测。研究与组合沿用同一入口。[验收说明](docs/CAGENTOS_2_GOAL02.md) · [材料投递](docs/CAGENTOS_2_NEWS_INPUT.md) · [策略复测](docs/CAGENTOS_2_P2B.md)
+
+## CagentOS 2.0 · Goal 03 研究工作台
+
+双击 [open_cagent.command](scripts/open_cagent.command)，进入「研究」即可切换个股研究、行业图谱、研究课题和稍后读。旧服务需要重启一次。交易计划在「组合」统一维护。查看[本轮验收步骤](docs/CAGENTOS_2_GOAL03.md)或[路线图](docs/CAGENTOS_2_ROADMAP.html#goal-03)。
+
+## CagentOS 2.0 · Goal 01 基础工作台
+
+访达双击 [open_cagent.command](scripts/open_cagent.command)，在独立工作区体验今日、研究、策略与组合。行情和 SEC 公告使用公开来源，账户和持仓采用模拟数据。可查看[五轮路线图](docs/CAGENTOS_2_ROADMAP.html)与[验收步骤、截图和限制](docs/CAGENTOS_2_GOAL01.md)。以下保留前几轮的独立入口。
+
+## 主动持仓日报 v0.1
+
+在访达双击 [open_daily_brief.command](scripts/open_daily_brief.command)，从“今日”核对一份真实 SEC 公告如何影响模拟假设。原工作台可继续运行，新入口单独保留进度和本机模型回执。详见[三分钟验收、实拍与限制](docs/ACTIVE_HOLDING_BRIEF_V01.md)。
+
+## CagentOS 2.0 本机研究演练
+
+[今日工作台及复测记录](docs/CAGENTOS_2_WORKSPACE.md) · [工作流与路线图](docs/CAGENTOS_2_WORKFLOW_GUIDE.html#roadmap) · [原有六步验收手册](docs/CAGENTOS_2_PHASE2B_ACCEPTANCE.html) · [开发和复测记录](docs/CAGENTOS_2_PHASE2B_LOG.md)
+
+在 Mac 访达中双击 [open_research_lab.command](scripts/open_research_lab.command)，默认进入今日。四个入口共用同一批个人判断和证据。组合可手填按工具区分的持仓快照，研究收件箱可先收材料再关联批次。运行期间可以后台读取专用本地目录。原指标演练见看盘。个人演练记录保存在独立的 `temp/research-lab`，只填模拟材料。两个演练身份可以相互切换。行情库每次用同一组固定样本初始化，Agent 取数用离线模型替身验证。图表浏览与本地计算分开，不接真实账户或提交订单。
+
+## CagentOS 2.0 第二阶段 · 个人投研工作台
+
+在 Mac 上双击 [本地演练启动器](scripts/open_workbench.command)，即可用两个模拟身份体验今日复核、研究事项、自选池和提醒处置。仅监听本机回环，演练记录单独保存。网页与启动方法见 [验收报告](docs/CAGENTOS_2_PHASE2_ACCEPTANCE.html) 和 [开发记录](docs/CAGENTOS_2_PHASE2_LOG.md)。
+
+**TradingView 内嵌看板**　今日工作台、研究事项和自选池默认显示一张行情图，随所选标的切换。浏览器会自动向 TradingView 加载当前市场代码对应的图表。点“收起”即可卸载，本标签页记住该选择。核验与提醒仍只使用本地证据。[查看范围与使用说明](docs/CAGENTOS_2_PHASE2_LOG.md#tradingview)
+
+## CagentOS 2.0 第一阶段 · 本地开发
+
+[离线演练](examples/phase1/README.md) · [验收快照](docs/CAGENTOS_2_PHASE1_ACCEPTANCE.html) · [开发记录](docs/CAGENTOS_2_PHASE1_LOG.md)
+
+在仓库根目录运行 `python -m cagent_os.research demo`，用虚构的 MU 指引和 BTC 现货周线体验任务续接、证据核验和个人提醒。演练使用临时 SQLite，不需要模型密钥。2.0 研究接口需单独启用，本阶段未部署。
+
 ## 为什么造这个轮子
 
 LangChain 太抽象,LangGraph 的状态机对大多数 Agent 场景过度设计,AutoGen 偏多多智能体对话。它们都没有数据完整性防线 —— 而在金融投研场景里,一个 Forward PE 偏差 47% 会静默腐蚀所有下游结论。

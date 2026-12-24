@@ -1,8 +1,8 @@
 """UserStore — SQLite-backed user account storage.
 
 Two registration modes:
-  1. Invitation-code mode (内测 default): username + invitation_code only.
-     No email, no password. Token serves as the persistent credential.
+  1. Invitation-code mode (内测 default): username + invitation_code + PIN.
+     Subsequent logins use the PIN.
   2. Email/password mode (legacy/production): full bcrypt-hashed passwords.
 
 Schema (users table):
@@ -21,7 +21,7 @@ from __future__ import annotations
 import sqlite3
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import bcrypt
@@ -174,7 +174,7 @@ class UserStore:
         username: str,
         pin: str,
         invitation_code: str,
-        invitation_store: "InvitationCodeStore | None" = None,
+        invitation_store: InvitationCodeStore | None = None,
     ) -> UserRecord:
         """Create a new user via invitation code + username + PIN.
 
@@ -202,20 +202,23 @@ class UserStore:
         # Generate IDs early so we can attribute the invitation code consumption
         user_id = str(uuid.uuid4())
         pin_hash = _hash_secret(pin)
-        created_at = datetime.now(timezone.utc).isoformat()
+        created_at = datetime.now(UTC).isoformat()
 
-        # Validate + consume invitation code (attaches used_by = user_id)
-        if invitation_store is not None:
-            invitation_store.consume(invitation_code, used_by=user_id)  # raises InvitationCodeError
-
-        self._conn.execute(
-            """
-            INSERT INTO users (id, username, pin_hash, display_name, created_via, invitation_code, created_at)
-            VALUES (?, ?, ?, ?, 'invitation', ?, ?)
-            """,
-            (user_id, username, pin_hash, username, invitation_code, created_at),
-        )
-        self._conn.commit()
+        # A co-located invitation and account can be committed in one transaction.
+        with self._conn:
+            if invitation_store is not None:
+                if (isinstance(invitation_store, InvitationCodeStore)
+                        and invitation_store._db_path == self._db_path and self._db_path != ":memory:"):
+                    InvitationCodeStore.claim(self._conn, invitation_code, user_id)
+                else:
+                    invitation_store.consume(invitation_code, used_by=user_id)
+            self._conn.execute(
+                """
+                INSERT INTO users (id, username, pin_hash, display_name, created_via, invitation_code, created_at)
+                VALUES (?, ?, ?, ?, 'invitation', ?, ?)
+                """,
+                (user_id, username, pin_hash, username, invitation_code, created_at),
+            )
         return UserRecord(
             id=user_id, username=username, email=None,
             display_name=username, role="user",
@@ -240,8 +243,8 @@ class UserStore:
             _DUMMY_HASH = "$2b$12$CwTycUXWue0Thq9StjUM0eJ8G5K.q9JQxQqUqUqUqUqUqUqUqUqU"
             try:
                 _verify_secret(pin or "x", _DUMMY_HASH)
-            except Exception:
-                pass  # Always raise InvalidCredentials regardless of verify result
+            except ValueError:
+                raise InvalidCredentialsError("Invalid username or PIN") from None
             raise InvalidCredentialsError("Invalid username or PIN")
 
         _id, _uname, _email, pin_hash, _dname, _role, _via, _inv, _disabled, _created = row
@@ -339,7 +342,7 @@ class UserStore:
         ).decode("utf-8")
 
         user_id = str(uuid.uuid4())
-        created_at = datetime.now(timezone.utc).isoformat()
+        created_at = datetime.now(UTC).isoformat()
         name = (display_name or email.split("@")[0]).strip()[:50]
         # Auto-generate username from email local part
         username = email.split("@")[0][:30]
@@ -369,7 +372,7 @@ class UserStore:
         """Email/password login (legacy)."""
         email = email.strip().lower()
         row = self._conn.execute(
-            "SELECT id, username, email, password_hash, display_name, role, created_via, invitation_code, created_at "
+            "SELECT id, username, email, display_name, role, created_via, invitation_code, created_at, disabled, password_hash "
             "FROM users WHERE email = ?",
             (email,),
         ).fetchone()
@@ -377,18 +380,20 @@ class UserStore:
             bcrypt.checkpw(b"x", b"$2b$12$" + b"x" * 53)  # constant-time dummy
             raise InvalidCredentialsError("Invalid email or password")
 
-        password_hash = row[3]
+        password_hash = row[9]
         if not password_hash:
             raise InvalidCredentialsError("This account has no password set")
         if not bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("utf-8")):
             raise InvalidCredentialsError("Invalid email or password")
+        if row[8]:
+            raise UserDisabledError("Account disabled")
         return self._row_to_record(row)
 
     # ── Lookup ────────────────────────────────────────────────────
 
     def get_by_id(self, user_id: str) -> UserRecord | None:
         row = self._conn.execute(
-            "SELECT id, username, email, display_name, role, created_via, invitation_code, created_at "
+            "SELECT id, username, email, display_name, role, created_via, invitation_code, created_at, disabled "
             "FROM users WHERE id = ?",
             (user_id,),
         ).fetchone()
@@ -408,6 +413,7 @@ class UserStore:
         return UserRecord(
             id=row[0], username=row[1], email=row[2], display_name=row[3],
             role=row[4], created_via=row[5], invitation_code=row[6], created_at=row[7],
+            disabled=bool(row[8]),
         )
 
     def close(self) -> None:
@@ -449,7 +455,7 @@ class InvitationCodeStore:
 
     def add(self, *, code: str, created_by: str = "script", note: str = "") -> None:
         """Insert a new invitation code. Idempotent (skips if exists)."""
-        created_at = datetime.now(timezone.utc).isoformat()
+        created_at = datetime.now(UTC).isoformat()
         try:
             self._conn.execute(
                 "INSERT INTO invitation_codes (code, created_at, created_by, note) VALUES (?, ?, ?, ?)",
@@ -466,8 +472,8 @@ class InvitationCodeStore:
             try:
                 self.add(code=code, created_by=created_by, note=note)
                 n += 1
-            except Exception:
-                pass
+            except sqlite3.IntegrityError:
+                continue
         return n
 
     def validate(self, code: str) -> bool:
@@ -476,6 +482,15 @@ class InvitationCodeStore:
             "SELECT used_by FROM invitation_codes WHERE code = ?", (code.strip(),)
         ).fetchone()
         return row is not None and row[0] is None
+
+    @staticmethod
+    def claim(connection: sqlite3.Connection, code: str, user_id: str) -> None:
+        updated = connection.execute(
+            "UPDATE invitation_codes SET used_by=?,used_at=? WHERE code=? AND used_by IS NULL",
+            (user_id, datetime.now(UTC).isoformat(), code.strip()),
+        )
+        if updated.rowcount != 1:
+            raise InvitationCodeError("Invitation not available")
 
     def consume(self, code: str, *, used_by: str | None = None) -> None:
         """Mark a code as used. Raises InvitationCodeError if invalid/used.
@@ -495,7 +510,7 @@ class InvitationCodeStore:
         # as the canonical "unused" marker — see add() which omits used_by.)
         if row[0] is not None and row[0] != "":
             raise InvitationCodeError(f"Invitation code '{code}' has already been used")
-        used_at = datetime.now(timezone.utc).isoformat()
+        used_at = datetime.now(UTC).isoformat()
         self._conn.execute(
             "UPDATE invitation_codes SET used_by = ?, used_at = ? WHERE code = ?",
             (used_by or "unknown", used_at, code),

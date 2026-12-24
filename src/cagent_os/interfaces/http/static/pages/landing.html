@@ -6,6 +6,8 @@
 <title>Cage Rao — CagentOS</title>
 <meta name="description" content="I built a financial research agent that refuses to answer until it knows which number is true.">
 
+<link rel="stylesheet" href="../paper/theme.css">
+<script src="../paper/theme.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -15,21 +17,6 @@
    TOKENS
    ============================================================ */
 :root {
-  --paper:        #E9ECEF;
-  --paper-raised: #F4F6F7;
-  --paper-sunk:   #DFE3E7;
-
-  --ink:          #0D141C;
-  --ink-2:        #3B4956;
-  --ink-3:        #6C7A87;
-
-  --rule:         #C4CCD3;
-  --rule-soft:    #D6DCE1;
-
-  --flag:         #A8500B;   /* variance / alert — the one accent */
-  --flag-bg:      #F2E3D2;
-  --verified:     #145A48;   /* used exactly twice */
-
   --gutter:       132px;
 
   --step--1: clamp(0.72rem, 0.70rem + 0.1vw, 0.78rem);
@@ -37,9 +24,6 @@
   --step-1:  clamp(1.15rem, 1.05rem + 0.4vw, 1.35rem);
   --step-2:  clamp(1.5rem,  1.30rem + 0.9vw, 2.05rem);
   --step-3:  clamp(2.1rem,  1.60rem + 2.3vw, 3.5rem);
-
-  --font-display: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -147,6 +131,13 @@ p { margin: 0 0 1.1em; max-width: 62ch; }
 .topbar__id { font-weight: 600; text-transform: uppercase; letter-spacing: 0.16em; }
 .topbar__id span { color: var(--ink-3); font-weight: 400; }
 
+.topbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-inline-start: auto;
+}
+
 .langtoggle {
   display: inline-flex;
   border: 1px solid var(--rule);
@@ -185,6 +176,7 @@ p { margin: 0 0 1.1em; max-width: 62ch; }
 }
 
 .hero h1 { max-width: 22ch; }
+html:lang(zh) .hero h1 { text-wrap: balance; }
 
 .hero__sub {
   font-size: var(--step-1);
@@ -298,7 +290,10 @@ p { margin: 0 0 1.1em; max-width: 62ch; }
   padding: 13px 20px;
   border-radius: 2px;
   border: 1px solid var(--ink);
-  transition: background 0.16s ease, color 0.16s ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn:hover { transition: background .16s ease, color .16s ease; }
 }
 
 .btn--solid { background: var(--ink); color: var(--paper-raised); }
@@ -582,6 +577,7 @@ p { margin: 0 0 1.1em; max-width: 62ch; }
   .record__label { padding-top: 0; }
 
   .hero { padding: 52px 0 12px; }
+  html:lang(zh) .hero h1 { font-size: min(var(--step-3), calc((100vw - 40px) / 10.7)); }
 
   .recon { margin-top: 38px; }
 
@@ -591,6 +587,15 @@ p { margin: 0 0 1.1em; max-width: 62ch; }
   .recon__out { padding-left: 15px; padding-right: 15px; }
 
   .btn { flex: 1 1 auto; justify-content: center; }
+}
+@media (max-width: 400px) {
+  .topbar { flex-wrap: wrap; gap: 8px; }
+  .topbar__actions { gap: 6px; }
+}
+
+@media (max-width: 365px) {
+  .topbar__id { font-size: 11px; letter-spacing: .09em; }
+  .langtoggle button { padding-inline: 8px; }
 }
 </style>
 </head>
@@ -602,9 +607,12 @@ p { margin: 0 0 1.1em; max-width: 62ch; }
   <!-- ===== TOP BAR ===== -->
   <header class="topbar">
     <div class="topbar__id" data-en="Built by Cage Rao" data-zh="Built by 饶余昕">Built by Cage Rao</div>
-    <div class="langtoggle" role="group" aria-label="Language">
-      <button type="button" data-lang="en" aria-pressed="true">EN</button>
-      <button type="button" data-lang="zh" aria-pressed="false">中文</button>
+    <div class="topbar__actions">
+      <button type="button" class="paper-toggle" aria-label="Toggle color theme" data-paper-toggle></button>
+      <div class="langtoggle" role="group" aria-label="Language">
+        <button type="button" data-lang="en" aria-pressed="true">EN</button>
+        <button type="button" data-lang="zh" aria-pressed="false">中文</button>
+      </div>
     </div>
   </header>
 

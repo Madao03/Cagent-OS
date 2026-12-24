@@ -82,7 +82,7 @@ class FinSkillAdapter(DataSourceAdapter):
                 raw_response={"error": "missing ticker parameter"},
             )
 
-        args = self._build_args(tool_name, ticker)
+        args = self._build_args(tool_name, ticker, params.get("fiscal_year"))
 
         try:
             result = await self._sessions.call_tool(
@@ -97,9 +97,11 @@ class FinSkillAdapter(DataSourceAdapter):
             )
 
         value = self._extract(parsed, path) if path else parsed
+        row = self._extract(parsed, path.rpartition(".")[0]) if "." in path else None
         return RawData(
             source=self.name, metric=metric, value=value,
             raw_response=parsed,
+            row_metadata=row if isinstance(row, dict) else None,
         )
 
     # ------------------------------------------------------------------
@@ -107,13 +109,13 @@ class FinSkillAdapter(DataSourceAdapter):
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _build_args(tool: str, ticker: str) -> dict:
+    def _build_args(tool: str, ticker: str, fiscal_year: int | None = None) -> dict:
         """Build minimal MCP tool arguments."""
         base = {"symbol": ticker}
         if tool == "get_financials":
-            base["fiscal_year"] = 2025
+            if fiscal_year is not None:
+                base["fiscal_year"] = fiscal_year
             base["limit"] = 2
-            base["period_type_id"] = 1
         return base
 
     @staticmethod
@@ -140,12 +142,9 @@ class FinSkillAdapter(DataSourceAdapter):
             return None
         for key in path.split("."):
             if isinstance(data, dict):
-                # numeric key → list index
-                try:
-                    idx = int(key)
-                    data = data[idx] if isinstance(data, list) else data.get(key)
-                except ValueError:
-                    data = data.get(key)
+                data = data.get(key)
+            elif isinstance(data, list) and key.isdigit() and int(key) < len(data):
+                data = data[int(key)]
             else:
                 return None
         return data
